@@ -40,9 +40,9 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             runCatching {
-                val api = app.retrofitClient.api()
-                val postsDeferred = async { api.getExplore(query = q.trim()) }
-                val usersDeferred = async { api.searchUsers(query = q.trim()) }
+                val repo = app.repository()
+                val postsDeferred = async { repo.getExplore(query = q.trim()) }
+                val usersDeferred = async { repo.searchUsers(query = q.trim()) }
                 postsDeferred.await() to usersDeferred.await()
             }.onSuccess { (postsRes, usersRes) ->
                 _uiState.update {
@@ -63,7 +63,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     fun toggleFollow(user: UserSummaryDto) {
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().toggleFollow(user.id)
+                app.repository().toggleFollow(user.id)
             }.onSuccess { res ->
                 _uiState.update { state ->
                     state.copy(

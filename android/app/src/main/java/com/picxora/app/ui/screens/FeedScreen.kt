@@ -51,8 +51,8 @@ fun FeedScreen(
     onRefresh: () -> Unit,
     onOpenChat: () -> Unit,
     onUploadStory: (Uri, String, () -> Unit) -> Unit,
-    onMarkStoryViewed: (Long) -> Unit,
-    onDeleteStory: (Long) -> Unit,
+    onMarkStoryViewed: (String) -> Unit,
+    onDeleteStory: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onLikeToggle: (PostDto) -> Unit,
     onBookmarkToggle: (PostDto) -> Unit,
@@ -60,7 +60,7 @@ fun FeedScreen(
     onOpenComments: (PostDto) -> Unit,
     onCloseComments: () -> Unit,
     onAddComment: (String) -> Unit,
-    onDeleteComment: (Long) -> Unit
+    onDeleteComment: (String) -> Unit
 ) {
     val strings = LocalStrings.current
     val currentUserId = currentUser.id

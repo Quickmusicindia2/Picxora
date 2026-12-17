@@ -22,18 +22,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.picxora.app.data.local.AppLanguage
+import com.picxora.app.data.local.BackendMode
+import com.picxora.app.data.local.FirebaseConfig
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
+import com.picxora.app.ui.components.BackendConfigFields
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     user: UserDto,
     currentLanguage: AppLanguage,
+    backendMode: BackendMode,
     currentBaseUrl: String,
+    firebaseConfig: FirebaseConfig,
+    isFirebaseBundled: Boolean,
     onBackClick: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
-    onBaseUrlChange: (String) -> Unit,
+    onBackendSave: (BackendMode, String, FirebaseConfig) -> Unit,
     onEditProfileClick: () -> Unit,
     onLogoutClick: () -> Unit
 ) {
@@ -51,8 +57,6 @@ fun SettingsScreen(
             "v${info.versionName ?: "1.0.0"} ($code)"
         }.getOrDefault("v1.0.0 (1)")
     }
-    var urlDraft by remember(currentBaseUrl) { mutableStateOf(currentBaseUrl) }
-    var savedBanner by remember { mutableStateOf(false) }
     var legalDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     legalDialog?.let { (title, body) ->
@@ -162,36 +166,15 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Storage, contentDescription = null)
                         Spacer(Modifier.width(10.dp))
-                        Text(strings.serverUrlLabel, fontWeight = FontWeight.SemiBold)
+                        Text(strings.connectionSection, fontWeight = FontWeight.SemiBold)
                     }
-                    OutlinedTextField(
-                        value = urlDraft,
-                        onValueChange = {
-                            urlDraft = it
-                            savedBanner = false
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    BackendConfigFields(
+                        backendMode = backendMode,
+                        baseUrl = currentBaseUrl,
+                        firebaseConfig = firebaseConfig,
+                        isFirebaseBundled = isFirebaseBundled,
+                        onSave = onBackendSave
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AssistChip(
-                            onClick = { urlDraft = "http://127.0.0.1:4000/" },
-                            label = { Text("Phone (127.0.0.1)") }
-                        )
-                        AssistChip(
-                            onClick = { urlDraft = "http://10.0.2.2:4000/" },
-                            label = { Text("Emulator (10.0.2.2)") }
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            onBaseUrlChange(urlDraft)
-                            savedBanner = true
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (savedBanner) "✓ ${strings.save}" else strings.save)
-                    }
                 }
             }
 

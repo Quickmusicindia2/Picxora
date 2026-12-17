@@ -27,8 +27,8 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatThreadScreen(
-    partnerId: Long,
-    currentUserId: Long,
+    partnerId: String,
+    currentUserId: String,
     uiState: ChatThreadUiState,
     resolveUrl: (String) -> String,
     onBackClick: () -> Unit,

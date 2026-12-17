@@ -23,11 +23,11 @@ import com.picxora.app.viewmodel.ChatListUiState
 @Composable
 fun ChatListScreen(
     uiState: ChatListUiState,
-    currentUserId: Long,
+    currentUserId: String,
     resolveUrl: (String) -> String,
     onBackClick: () -> Unit,
     onSearchChange: (String) -> Unit,
-    onConversationClick: (Long) -> Unit
+    onConversationClick: (String) -> Unit
 ) {
     val strings = LocalStrings.current
 

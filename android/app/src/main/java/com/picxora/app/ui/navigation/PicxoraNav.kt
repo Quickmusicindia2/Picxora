@@ -22,6 +22,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.picxora.app.data.local.AppLanguage
+import com.picxora.app.data.local.BackendMode
+import com.picxora.app.data.local.FirebaseConfig
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.screens.*
@@ -39,17 +41,20 @@ object Routes {
     const val CHAT_THREAD = "chat_thread/{partnerId}"
 
     fun userProfile(username: String) = "user_profile/$username"
-    fun chatThread(partnerId: Long) = "chat_thread/$partnerId"
+    fun chatThread(partnerId: String) = "chat_thread/$partnerId"
 }
 
 @Composable
 fun PicxoraMainShell(
     currentUser: UserDto,
     currentLanguage: AppLanguage,
+    backendMode: BackendMode,
     currentBaseUrl: String,
+    firebaseConfig: FirebaseConfig,
+    isFirebaseBundled: Boolean,
     resolveUrl: (String) -> String,
     onLanguageChange: (AppLanguage) -> Unit,
-    onBaseUrlChange: (String) -> Unit,
+    onBackendSave: (BackendMode, String, FirebaseConfig) -> Unit,
     onLogout: () -> Unit
 ) {
     val strings = LocalStrings.current
@@ -276,10 +281,13 @@ fun PicxoraMainShell(
                 SettingsScreen(
                     user = currentUser,
                     currentLanguage = currentLanguage,
+                    backendMode = backendMode,
                     currentBaseUrl = currentBaseUrl,
+                    firebaseConfig = firebaseConfig,
+                    isFirebaseBundled = isFirebaseBundled,
                     onBackClick = { navController.popBackStack() },
                     onLanguageChange = onLanguageChange,
-                    onBaseUrlChange = onBaseUrlChange,
+                    onBackendSave = onBackendSave,
                     onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
                     onLogoutClick = onLogout
                 )
@@ -304,9 +312,9 @@ fun PicxoraMainShell(
 
             composable(
                 route = Routes.CHAT_THREAD,
-                arguments = listOf(navArgument("partnerId") { type = NavType.LongType })
+                arguments = listOf(navArgument("partnerId") { type = NavType.StringType })
             ) { entry ->
-                val partnerId = entry.arguments?.getLong("partnerId") ?: return@composable
+                val partnerId = entry.arguments?.getString("partnerId") ?: return@composable
                 val state by chatViewModel.threadState.collectAsState()
                 LaunchedEffect(partnerId) {
                     chatViewModel.loadThread(partnerId, showSpinner = true)

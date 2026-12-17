@@ -39,7 +39,7 @@ import kotlinx.coroutines.delay
 fun PostCard(
     post: PostDto,
     resolveUrl: (String) -> String,
-    currentUserId: Long?,
+    currentUserId: String?,
     onAuthorClick: (String) -> Unit,
     onLikeToggle: (PostDto) -> Unit,
     onBookmarkToggle: (PostDto) -> Unit,

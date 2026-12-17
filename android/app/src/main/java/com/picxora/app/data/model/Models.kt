@@ -1,7 +1,7 @@
 package com.picxora.app.data.model
 
 data class UserDto(
-    val id: Long,
+    val id: String,
     val username: String,
     val fullName: String,
     val email: String = "",
@@ -17,14 +17,14 @@ data class UserDto(
 )
 
 data class AuthorDto(
-    val id: Long,
+    val id: String,
     val username: String,
     val fullName: String,
     val avatarUrl: String = ""
 )
 
 data class PostDto(
-    val id: Long,
+    val id: String,
     val imageUrl: String,
     val caption: String,
     val location: String,
@@ -37,15 +37,15 @@ data class PostDto(
 )
 
 data class CommentDto(
-    val id: Long,
-    val postId: Long,
+    val id: String,
+    val postId: String,
     val body: String,
     val createdAt: String,
     val author: AuthorDto
 )
 
 data class UserSummaryDto(
-    val id: Long,
+    val id: String,
     val username: String,
     val fullName: String,
     val bio: String = "",
@@ -135,7 +135,7 @@ data class UpdateProfileRequest(
 )
 
 data class StoryDto(
-    val id: Long,
+    val id: String,
     val imageUrl: String,
     val caption: String,
     val createdAt: String,
@@ -163,9 +163,9 @@ data class StoryViewResponse(
 )
 
 data class DirectMessageDto(
-    val id: Long,
-    val senderId: Long,
-    val receiverId: Long,
+    val id: String,
+    val senderId: String,
+    val receiverId: String,
     val body: String,
     val readAt: String = "",
     val createdAt: String

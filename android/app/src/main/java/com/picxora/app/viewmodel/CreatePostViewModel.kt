@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.picxora.app.PicxoraApp
-import com.picxora.app.data.remote.MultipartUtils
 import com.picxora.app.data.remote.readableError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,10 +43,11 @@ class CreatePostViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             _uiState.update { it.copy(isUploading = true, error = null) }
             runCatching {
-                val imagePart = MultipartUtils.uriToImagePart(app, uri, "image")
-                val captionBody = MultipartUtils.textPart(_uiState.value.caption.trim())
-                val locationBody = MultipartUtils.textPart(_uiState.value.location.trim())
-                app.retrofitClient.api().createPost(imagePart, captionBody, locationBody)
+                app.repository().createPost(
+                    imageUri = uri,
+                    caption = _uiState.value.caption.trim(),
+                    location = _uiState.value.location.trim()
+                )
             }.onSuccess {
                 _uiState.value = CreatePostUiState(success = true)
                 onDone()

@@ -22,12 +22,12 @@ import com.picxora.app.i18n.formatRelativeTime
 fun CommentsBottomSheet(
     comments: List<CommentDto>,
     isLoading: Boolean,
-    currentUserId: Long?,
-    postAuthorId: Long,
+    currentUserId: String?,
+    postAuthorId: String,
     resolveUrl: (String) -> String,
     onDismiss: () -> Unit,
     onAddComment: (String) -> Unit,
-    onDeleteComment: (Long) -> Unit,
+    onDeleteComment: (String) -> Unit,
     onAuthorClick: (String) -> Unit
 ) {
     val strings = LocalStrings.current

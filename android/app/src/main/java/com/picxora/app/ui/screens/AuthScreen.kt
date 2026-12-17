@@ -24,7 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.picxora.app.R
 import com.picxora.app.data.local.AppLanguage
+import com.picxora.app.data.local.BackendMode
+import com.picxora.app.data.local.FirebaseConfig
 import com.picxora.app.i18n.LocalStrings
+import com.picxora.app.ui.components.BackendSettingsDialog
 import com.picxora.app.ui.components.LanguageSelectorChip
 import com.picxora.app.ui.theme.PicxoraBrandGradient
 import com.picxora.app.viewmodel.AuthUiState
@@ -33,9 +36,13 @@ import com.picxora.app.viewmodel.AuthUiState
 fun AuthScreen(
     uiState: AuthUiState,
     currentLanguage: AppLanguage,
+    backendMode: BackendMode,
     currentBaseUrl: String,
+    firebaseConfig: FirebaseConfig,
+    isFirebaseBundled: Boolean,
+    isFirebaseReady: Boolean,
     onLanguageChange: (AppLanguage) -> Unit,
-    onBaseUrlChange: (String) -> Unit,
+    onBackendSave: (BackendMode, String, FirebaseConfig) -> Unit,
     onLogin: (String, String) -> Unit,
     onRegister: (String, String, String, String) -> Unit,
     onClearError: () -> Unit
@@ -51,45 +58,13 @@ fun AuthScreen(
     var showServerDialog by remember { mutableStateOf(false) }
 
     if (showServerDialog) {
-        var urlDraft by remember(currentBaseUrl) { mutableStateOf(currentBaseUrl) }
-        AlertDialog(
-            onDismissRequest = { showServerDialog = false },
-            title = { Text(strings.serverSettings) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = urlDraft,
-                        onValueChange = { urlDraft = it },
-                        label = { Text(strings.serverUrlLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AssistChip(
-                            onClick = { urlDraft = "http://127.0.0.1:4000/" },
-                            label = { Text("Phone (127.0.0.1)") }
-                        )
-                        AssistChip(
-                            onClick = { urlDraft = "http://10.0.2.2:4000/" },
-                            label = { Text("Emulator (10.0.2.2)") }
-                        )
-                    }
-                    Text(
-                        text = strings.serverUrlHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onBaseUrlChange(urlDraft)
-                    showServerDialog = false
-                }) { Text(strings.save) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showServerDialog = false }) { Text(strings.cancel) }
-            }
+        BackendSettingsDialog(
+            backendMode = backendMode,
+            baseUrl = currentBaseUrl,
+            firebaseConfig = firebaseConfig,
+            isFirebaseBundled = isFirebaseBundled,
+            onSave = onBackendSave,
+            onDismiss = { showServerDialog = false }
         )
     }
 
@@ -255,7 +230,22 @@ fun AuthScreen(
                 }
             }
 
-            if (!isRegisterMode) {
+            if (backendMode == BackendMode.FIREBASE && !isFirebaseReady) {
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedCard(
+                    onClick = { showServerDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Firebase not linked yet — tap here or ⚙️ above to enter Firebase config (or switch to Custom Server).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            if (!isRegisterMode && backendMode == BackendMode.CUSTOM_SERVER) {
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = { onLogin("aarav", "demo1234") },

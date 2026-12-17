@@ -7,7 +7,6 @@ import com.picxora.app.PicxoraApp
 import com.picxora.app.data.model.AuthorDto
 import com.picxora.app.data.model.ConversationDto
 import com.picxora.app.data.model.DirectMessageDto
-import com.picxora.app.data.model.SendMessageRequest
 import com.picxora.app.data.model.UserSummaryDto
 import com.picxora.app.data.remote.readableError
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,9 +44,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _listState.update { it.copy(isLoading = true, error = null) }
             runCatching {
-                val api = app.retrofitClient.api()
-                val convos = api.getConversations().conversations
-                val users = api.searchUsers(_listState.value.searchQuery.trim()).users
+                val repo = app.repository()
+                val convos = repo.getConversations().conversations
+                val users = repo.searchUsers(_listState.value.searchQuery.trim()).users
                 convos to users
             }.onSuccess { (convos, users) ->
                 _listState.update {
@@ -69,20 +68,20 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _listState.update { it.copy(searchQuery = query) }
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().searchUsers(query.trim())
+                app.repository().searchUsers(query.trim())
             }.onSuccess { res ->
                 _listState.update { it.copy(suggestedUsers = res.users) }
             }
         }
     }
 
-    fun loadThread(partnerId: Long, showSpinner: Boolean = true) {
+    fun loadThread(partnerId: String, showSpinner: Boolean = true) {
         viewModelScope.launch {
             if (showSpinner) {
                 _threadState.update { it.copy(isLoading = true, error = null) }
             }
             runCatching {
-                app.retrofitClient.api().getMessagesThread(partnerId)
+                app.repository().getMessagesThread(partnerId)
             }.onSuccess { res ->
                 _threadState.update {
                     it.copy(
@@ -102,13 +101,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun sendMessage(partnerId: Long, body: String) {
+    fun sendMessage(partnerId: String, body: String) {
         val text = body.trim()
         if (text.isEmpty()) return
         viewModelScope.launch {
             _threadState.update { it.copy(isSending = true) }
             runCatching {
-                app.retrofitClient.api().sendMessage(partnerId, SendMessageRequest(text))
+                app.repository().sendMessage(partnerId, text)
             }.onSuccess { res ->
                 _threadState.update { state ->
                     state.copy(

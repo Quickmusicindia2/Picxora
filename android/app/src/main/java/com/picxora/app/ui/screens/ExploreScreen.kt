@@ -29,7 +29,7 @@ import com.picxora.app.viewmodel.ExploreUiState
 @Composable
 fun ExploreScreen(
     uiState: ExploreUiState,
-    currentUserId: Long?,
+    currentUserId: String?,
     resolveUrl: (String) -> String,
     onQueryChange: (String) -> Unit,
     onUserClick: (String) -> Unit,

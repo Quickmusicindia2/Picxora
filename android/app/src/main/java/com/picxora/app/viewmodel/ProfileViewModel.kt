@@ -7,10 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.picxora.app.PicxoraApp
 import com.picxora.app.data.local.AppLanguage
 import com.picxora.app.data.model.PostDto
-import com.picxora.app.data.model.UpdateProfileRequest
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.data.model.UserSummaryDto
-import com.picxora.app.data.remote.MultipartUtils
 import com.picxora.app.data.remote.readableError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,7 +41,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             runCatching {
-                app.retrofitClient.api().getUserProfile(username)
+                app.repository().getUserProfile(username)
             }.onSuccess { res ->
                 _uiState.update {
                     it.copy(user = res.user, posts = res.posts, isLoading = false)
@@ -63,7 +61,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     fun loadSavedPosts() {
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().getSavedPosts()
+                app.repository().getSavedPosts()
             }.onSuccess { res ->
                 _uiState.update { it.copy(savedPosts = res.posts) }
             }
@@ -74,7 +72,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         val target = _uiState.value.user ?: return
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().toggleFollow(target.id)
+                app.repository().toggleFollow(target.id)
             }.onSuccess { res ->
                 _uiState.update { state ->
                     state.copy(
@@ -95,8 +93,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             runCatching {
-                val api = app.retrofitClient.api()
-                if (followers) api.getFollowers(target.id) else api.getFollowing(target.id)
+                val repo = app.repository()
+                if (followers) repo.getFollowers(target.id) else repo.getFollowing(target.id)
             }.onSuccess { res ->
                 _uiState.update {
                     it.copy(
@@ -120,7 +118,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     fun deletePost(post: PostDto) {
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().deletePost(post.id)
+                app.repository().deletePost(post.id)
             }.onSuccess {
                 _uiState.update { state ->
                     state.copy(
@@ -144,24 +142,12 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _uiState.update { it.copy(isSavingProfile = true, error = null) }
             runCatching {
-                val api = app.retrofitClient.api()
-                if (avatarUri != null) {
-                    val avatarPart = MultipartUtils.uriToImagePart(app, avatarUri, "avatar")
-                    api.updateProfileMultipart(
-                        avatar = avatarPart,
-                        fullName = MultipartUtils.textPart(fullName.trim()),
-                        bio = MultipartUtils.textPart(bio.trim()),
-                        preferredLang = MultipartUtils.textPart(language.code)
-                    )
-                } else {
-                    api.updateProfileJson(
-                        UpdateProfileRequest(
-                            fullName = fullName.trim(),
-                            bio = bio.trim(),
-                            preferredLang = language.code
-                        )
-                    )
-                }
+                app.repository().updateProfile(
+                    fullName = fullName.trim(),
+                    bio = bio.trim(),
+                    preferredLang = language.code,
+                    avatarUri = avatarUri
+                )
             }.onSuccess { res ->
                 app.sessionManager.setLanguage(language)
                 app.sessionManager.updateUser(res.user)

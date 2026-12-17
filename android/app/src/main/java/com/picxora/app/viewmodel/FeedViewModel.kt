@@ -5,10 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.picxora.app.PicxoraApp
-import com.picxora.app.data.model.CreateCommentRequest
 import com.picxora.app.data.model.PostDto
 import com.picxora.app.data.model.StoryGroupDto
-import com.picxora.app.data.remote.MultipartUtils
 import com.picxora.app.data.remote.readableError
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,9 +44,9 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             runCatching {
-                val api = app.retrofitClient.api()
-                val feedDeferred = async { api.getFeed(scope = _uiState.value.scope) }
-                val storiesDeferred = async { runCatching { api.getStories() }.getOrNull() }
+                val repo = app.repository()
+                val feedDeferred = async { repo.getFeed(scope = _uiState.value.scope) }
+                val storiesDeferred = async { runCatching { repo.getStories() }.getOrNull() }
                 feedDeferred.await() to storiesDeferred.await()
             }.onSuccess { (feedRes, storiesRes) ->
                 _uiState.update {
@@ -70,9 +68,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isUploadingStory = true) }
             runCatching {
-                val imagePart = MultipartUtils.uriToImagePart(app, uri, "image")
-                val captionPart = MultipartUtils.textPart(caption.trim())
-                app.retrofitClient.api().createStory(imagePart, captionPart)
+                app.repository().createStory(uri, caption.trim())
             }.onSuccess {
                 _uiState.update { it.copy(isUploadingStory = false) }
                 loadStoriesOnly()
@@ -83,10 +79,10 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun markStoryViewed(storyId: Long) {
+    fun markStoryViewed(storyId: String) {
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().markStoryViewed(storyId)
+                app.repository().markStoryViewed(storyId)
             }.onSuccess {
                 _uiState.update { state ->
                     val updatedGroups = state.storyGroups.map { group ->
@@ -104,10 +100,10 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteStory(storyId: Long) {
+    fun deleteStory(storyId: String) {
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().deleteStory(storyId)
+                app.repository().deleteStory(storyId)
             }.onSuccess {
                 loadStoriesOnly()
             }
@@ -116,7 +112,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadStoriesOnly() {
         viewModelScope.launch {
-            runCatching { app.retrofitClient.api().getStories() }.onSuccess { res ->
+            runCatching { app.repository().getStories() }.onSuccess { res ->
                 _uiState.update { it.copy(storyGroups = res.groups) }
             }
         }
@@ -125,7 +121,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleLike(post: PostDto) {
         viewModelScope.launch {
             runCatching {
-                PostActionHelper.toggleLike(app.retrofitClient.api(), post)
+                PostActionHelper.toggleLike(app.repository(), post)
             }.onSuccess { updated ->
                 replacePost(updated)
             }
@@ -135,7 +131,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleBookmark(post: PostDto) {
         viewModelScope.launch {
             runCatching {
-                PostActionHelper.toggleBookmark(app.retrofitClient.api(), post)
+                PostActionHelper.toggleBookmark(app.repository(), post)
             }.onSuccess { updated ->
                 replacePost(updated)
             }
@@ -145,7 +141,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
     fun deletePost(post: PostDto) {
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().deletePost(post.id)
+                app.repository().deletePost(post.id)
             }.onSuccess {
                 _uiState.update { state ->
                     state.copy(posts = state.posts.filterNot { it.id == post.id })
@@ -160,7 +156,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().getComments(post.id)
+                app.repository().getComments(post.id)
             }.onSuccess { res ->
                 _uiState.update {
                     it.copy(
@@ -186,7 +182,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         val target = _uiState.value.commentsState.post ?: return
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().addComment(target.id, CreateCommentRequest(body))
+                app.repository().addComment(target.id, body)
             }.onSuccess { res ->
                 _uiState.update { state ->
                     val updatedComments = state.commentsState.comments + res.comment
@@ -203,11 +199,11 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteComment(commentId: Long) {
+    fun deleteComment(commentId: String) {
         val target = _uiState.value.commentsState.post ?: return
         viewModelScope.launch {
             runCatching {
-                app.retrofitClient.api().deleteComment(commentId)
+                app.repository().deleteComment(commentId, target.id)
             }.onSuccess {
                 _uiState.update { state ->
                     val updatedComments = state.commentsState.comments.filterNot { it.id == commentId }

@@ -171,10 +171,10 @@ fun StoryBar(
 @Composable
 fun StoryViewerDialog(
     group: StoryGroupDto,
-    currentUserId: Long?,
+    currentUserId: String?,
     resolveUrl: (String) -> String,
-    onViewed: (Long) -> Unit,
-    onDelete: (Long) -> Unit,
+    onViewed: (String) -> Unit,
+    onDelete: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val strings = LocalStrings.current

@@ -40,7 +40,7 @@ fun ProfileScreen(
     onEditProfileClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onOpenChat: () -> Unit,
-    onMessageUserClick: (Long) -> Unit,
+    onMessageUserClick: (String) -> Unit,
     onToggleFollow: () -> Unit,
     onOpenFollowers: () -> Unit,
     onOpenFollowing: () -> Unit,

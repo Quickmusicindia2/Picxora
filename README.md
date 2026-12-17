@@ -38,10 +38,14 @@ node src/server.js            # Start backend on http://0.0.0.0:4000
 
 On first start, `seedIfEmpty` creates 3 demo accounts (`aarav`, `priya`, `rohan` — password `demo1234`) and 4 sample posts.
 
+## Firebase Setup (Primary Android Backend)
+
+1. In [Firebase Console](https://console.firebase.google.com/), create a project and add an Android app with package name **`com.picxora.app`**.
+2. Enable **Authentication** (Email/Password), **Cloud Firestore**, and **Firebase Storage** (apply `firebase/firestore.rules` and `firebase/storage.rules`).
+3. **Option A (Recommended for release)**: Download `google-services.json` and place it at `android/app/google-services.json`, then rebuild the APK.
+4. **Option B (No rebuild needed)**: Open the Picxora APK → tap the **Settings (⚙️)** gear icon on the Login screen → enter your **Project ID**, **App ID**, **API Key**, and **Storage Bucket** (or switch to **Custom Server** to test locally with `pnpm api`).
+
 ## Android App Setup
 
 1. Open `android/` in **Android Studio** (AGP 8.7.2, JDK 17) and run on an emulator or device, **or** push to GitHub to trigger `.github/workflows/android-build.yml` and download `picxora-debug-apk`.
-2. In the app's Login screen (settings gear icon), configure the **Backend API URL**:
-   - **Android Emulator**: `http://10.0.2.2:4000/` (default)
-   - **Same Android Device (Termux)**: `http://127.0.0.1:4000/`
-   - **Physical Phone on Wi-Fi**: `http://<YOUR_SERVER_LAN_IP>:4000/`
+2. In the app's Login screen (settings gear icon), choose **Firebase** or **Custom Server** (`http://127.0.0.1:4000/` on same phone, `http://10.0.2.2:4000/` on emulator).

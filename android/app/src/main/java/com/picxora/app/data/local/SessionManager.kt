@@ -17,6 +17,26 @@ enum class AppLanguage(val code: String, val displayName: String) {
     }
 }
 
+enum class BackendMode(val code: String) {
+    FIREBASE("firebase"),
+    CUSTOM_SERVER("custom");
+
+    companion object {
+        fun fromCode(code: String?): BackendMode =
+            entries.firstOrNull { it.code == code } ?: FIREBASE
+    }
+}
+
+data class FirebaseConfig(
+    val apiKey: String = "",
+    val appId: String = "",
+    val projectId: String = "",
+    val storageBucket: String = ""
+) {
+    fun isComplete(): Boolean =
+        apiKey.isNotBlank() && appId.isNotBlank() && projectId.isNotBlank()
+}
+
 class SessionManager(context: Context) {
     private val prefs = context.getSharedPreferences("picxora_prefs", Context.MODE_PRIVATE)
 
@@ -27,7 +47,7 @@ class SessionManager(context: Context) {
     val currentUser: StateFlow<UserDto?> = _currentUser.asStateFlow()
 
     private val _language = MutableStateFlow(
-        AppLanguage.fromCode(prefs.getString(KEY_LANGUAGE, "hi"))
+        AppLanguage.fromCode(prefs.getString(KEY_LANGUAGE, "en"))
     )
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
 
@@ -36,10 +56,18 @@ class SessionManager(context: Context) {
     )
     val baseUrl: StateFlow<String> = _baseUrl.asStateFlow()
 
+    private val _backendMode = MutableStateFlow(
+        BackendMode.fromCode(prefs.getString(KEY_BACKEND_MODE, BackendMode.FIREBASE.code))
+    )
+    val backendMode: StateFlow<BackendMode> = _backendMode.asStateFlow()
+
+    private val _firebaseConfig = MutableStateFlow(loadFirebaseConfig())
+    val firebaseConfig: StateFlow<FirebaseConfig> = _firebaseConfig.asStateFlow()
+
     fun saveSession(token: String, user: UserDto) {
         prefs.edit()
             .putString(KEY_TOKEN, token)
-            .putLong(KEY_USER_ID, user.id)
+            .putString(KEY_USER_ID_STR, user.id)
             .putString(KEY_USERNAME, user.username)
             .putString(KEY_FULL_NAME, user.fullName)
             .putString(KEY_AVATAR_URL, user.avatarUrl)
@@ -51,7 +79,7 @@ class SessionManager(context: Context) {
 
     fun updateUser(user: UserDto) {
         prefs.edit()
-            .putLong(KEY_USER_ID, user.id)
+            .putString(KEY_USER_ID_STR, user.id)
             .putString(KEY_USERNAME, user.username)
             .putString(KEY_FULL_NAME, user.fullName)
             .putString(KEY_AVATAR_URL, user.avatarUrl)
@@ -71,10 +99,33 @@ class SessionManager(context: Context) {
         _baseUrl.value = clean
     }
 
+    fun setBackendMode(mode: BackendMode) {
+        prefs.edit().putString(KEY_BACKEND_MODE, mode.code).apply()
+        _backendMode.value = mode
+    }
+
+    fun saveFirebaseConfig(config: FirebaseConfig) {
+        val cleaned = FirebaseConfig(
+            apiKey = config.apiKey.trim(),
+            appId = config.appId.trim(),
+            projectId = config.projectId.trim(),
+            storageBucket = config.storageBucket.trim().ifBlank {
+                if (config.projectId.isNotBlank()) "${config.projectId.trim()}.appspot.com" else ""
+            }
+        )
+        prefs.edit()
+            .putString(KEY_FB_API_KEY, cleaned.apiKey)
+            .putString(KEY_FB_APP_ID, cleaned.appId)
+            .putString(KEY_FB_PROJECT_ID, cleaned.projectId)
+            .putString(KEY_FB_STORAGE_BUCKET, cleaned.storageBucket)
+            .apply()
+        _firebaseConfig.value = cleaned
+    }
+
     fun clearSession() {
         prefs.edit()
             .remove(KEY_TOKEN)
-            .remove(KEY_USER_ID)
+            .remove(KEY_USER_ID_STR)
             .remove(KEY_USERNAME)
             .remove(KEY_FULL_NAME)
             .remove(KEY_AVATAR_URL)
@@ -95,19 +146,26 @@ class SessionManager(context: Context) {
     private fun loadStoredUser(): UserDto? {
         val tok = prefs.getString(KEY_TOKEN, null) ?: return null
         if (tok.isBlank()) return null
-        val id = prefs.getLong(KEY_USER_ID, -1L)
+        val id = prefs.getString(KEY_USER_ID_STR, null) ?: return null
         val username = prefs.getString(KEY_USERNAME, null) ?: return null
         val fullName = prefs.getString(KEY_FULL_NAME, username) ?: username
-        if (id <= 0L) return null
+        if (id.isBlank()) return null
         return UserDto(
             id = id,
             username = username,
             fullName = fullName,
             bio = prefs.getString(KEY_BIO, "") ?: "",
             avatarUrl = prefs.getString(KEY_AVATAR_URL, "") ?: "",
-            preferredLang = prefs.getString(KEY_LANGUAGE, "hi") ?: "hi"
+            preferredLang = prefs.getString(KEY_LANGUAGE, "en") ?: "en"
         )
     }
+
+    private fun loadFirebaseConfig(): FirebaseConfig = FirebaseConfig(
+        apiKey = prefs.getString(KEY_FB_API_KEY, "") ?: "",
+        appId = prefs.getString(KEY_FB_APP_ID, "") ?: "",
+        projectId = prefs.getString(KEY_FB_PROJECT_ID, "") ?: "",
+        storageBucket = prefs.getString(KEY_FB_STORAGE_BUCKET, "") ?: ""
+    )
 
     private fun normalizeUrl(url: String): String {
         val trimmed = url.trim().ifBlank { DEFAULT_BASE_URL }
@@ -120,14 +178,19 @@ class SessionManager(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://10.0.2.2:4000/"
+        const val DEFAULT_BASE_URL = "http://127.0.0.1:4000/"
         private const val KEY_TOKEN = "auth_token"
-        private const val KEY_USER_ID = "user_id"
+        private const val KEY_USER_ID_STR = "user_id_str"
         private const val KEY_USERNAME = "username"
         private const val KEY_FULL_NAME = "full_name"
         private const val KEY_AVATAR_URL = "avatar_url"
         private const val KEY_BIO = "bio"
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_BASE_URL = "server_base_url"
+        private const val KEY_BACKEND_MODE = "backend_mode"
+        private const val KEY_FB_API_KEY = "fb_api_key"
+        private const val KEY_FB_APP_ID = "fb_app_id"
+        private const val KEY_FB_PROJECT_ID = "fb_project_id"
+        private const val KEY_FB_STORAGE_BUCKET = "fb_storage_bucket"
     }
 }
