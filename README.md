@@ -1,5 +1,9 @@
 # Picxora — Native Android Social App + Node.js Backend
 
+<p align="center">
+  <img src="assets/picxora-logo.jpg" alt="Picxora Logo" width="140" />
+</p>
+
 Picxora is a full-stack Instagram-style core social application built with:
 - **Native Android**: Kotlin + Jetpack Compose + Material 3 + Retrofit + OkHttp + Coil
 - **Regional Language UI**: Instant in-app switching across **English**, **हिन्दी (Hindi)**, and **Hinglish** (plus Android `values-hi/strings.xml`)
