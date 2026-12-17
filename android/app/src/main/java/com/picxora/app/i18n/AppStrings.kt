@@ -67,7 +67,21 @@ data class AppStrings(
     val justNow: String,
     val minutesAgo: (Long) -> String,
     val hoursAgo: (Long) -> String,
-    val daysAgo: (Long) -> String
+    val daysAgo: (Long) -> String,
+    val yourStory: String,
+    val addStoryTitle: String,
+    val storyCaptionHint: String,
+    val shareStory: String,
+    val settingsTitle: String,
+    val preferencesSection: String,
+    val accountSection: String,
+    val connectionSection: String,
+    val messagesTitle: String,
+    val messageBtn: String,
+    val typeMessageHint: String,
+    val noConversations: String,
+    val startChatHint: String,
+    val newChatTitle: String
 )
 
 private val EnglishStrings = AppStrings(
@@ -131,7 +145,21 @@ private val EnglishStrings = AppStrings(
     justNow = "Just now",
     minutesAgo = { m -> "${m}m ago" },
     hoursAgo = { h -> "${h}h ago" },
-    daysAgo = { d -> "${d}d ago" }
+    daysAgo = { d -> "${d}d ago" },
+    yourStory = "Your Story",
+    addStoryTitle = "Add to Story",
+    storyCaptionHint = "Add a caption (optional)",
+    shareStory = "Share Story",
+    settingsTitle = "Settings",
+    preferencesSection = "Preferences",
+    accountSection = "Account",
+    connectionSection = "Server Connection",
+    messagesTitle = "Messages",
+    messageBtn = "Message",
+    typeMessageHint = "Message...",
+    noConversations = "No messages yet",
+    startChatHint = "Search someone below to start a chat.",
+    newChatTitle = "Start New Chat"
 )
 
 private val HindiStrings = AppStrings(
@@ -195,7 +223,21 @@ private val HindiStrings = AppStrings(
     justNow = "अभी",
     minutesAgo = { m -> "$m मिनट पहले" },
     hoursAgo = { h -> "$h घंटे पहले" },
-    daysAgo = { d -> "$d दिन पहले" }
+    daysAgo = { d -> "$d दिन पहले" },
+    yourStory = "आपकी स्टोरी",
+    addStoryTitle = "नई स्टोरी जोड़ें",
+    storyCaptionHint = "कैप्शन लिखें (वैकल्पिक)",
+    shareStory = "स्टोरी साझा करें",
+    settingsTitle = "सेटिंग्स",
+    preferencesSection = "प्राथमिकताएं",
+    accountSection = "अकाउंट",
+    connectionSection = "सर्वर कनेक्शन",
+    messagesTitle = "संदेश (Chat)",
+    messageBtn = "संदेश",
+    typeMessageHint = "संदेश लिखें...",
+    noConversations = "अभी कोई बातचीत नहीं",
+    startChatHint = "बातचीत शुरू करने के लिए नीचे किसी को खोजें।",
+    newChatTitle = "नई बातचीत शुरू करें"
 )
 
 private val HinglishStrings = AppStrings(
@@ -259,7 +301,21 @@ private val HinglishStrings = AppStrings(
     justNow = "Abhi",
     minutesAgo = { m -> "${m}m pehle" },
     hoursAgo = { h -> "${h}h pehle" },
-    daysAgo = { d -> "${d}d pehle" }
+    daysAgo = { d -> "${d}d pehle" },
+    yourStory = "Aapki Story",
+    addStoryTitle = "Story Lagayein",
+    storyCaptionHint = "Caption likhein (optional)",
+    shareStory = "Story Share Karein",
+    settingsTitle = "Settings",
+    preferencesSection = "Preferences",
+    accountSection = "Account",
+    connectionSection = "Server Connection",
+    messagesTitle = "Messages",
+    messageBtn = "Message",
+    typeMessageHint = "Message likhein...",
+    noConversations = "Abhi koi chat nahi hai",
+    startChatHint = "Chat shuru karne ke liye neeche search karein.",
+    newChatTitle = "Naya Chat Shuru Karein"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

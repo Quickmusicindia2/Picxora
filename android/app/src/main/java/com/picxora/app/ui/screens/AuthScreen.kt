@@ -64,6 +64,16 @@ fun AuthScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistChip(
+                            onClick = { urlDraft = "http://127.0.0.1:4000/" },
+                            label = { Text("Phone (127.0.0.1)") }
+                        )
+                        AssistChip(
+                            onClick = { urlDraft = "http://10.0.2.2:4000/" },
+                            label = { Text("Emulator (10.0.2.2)") }
+                        )
+                    }
                     Text(
                         text = strings.serverUrlHint,
                         style = MaterialTheme.typography.bodySmall,

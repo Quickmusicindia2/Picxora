@@ -208,6 +208,22 @@ export function seedIfEmpty(db, uploadsDir) {
   insertComment.run(p1, rohanId, 'Bhai ek cup mere liye bhi rakhna 😄');
   insertComment.run(p4, rohanId, 'Kya baat hai! Compose best hai 🔥');
 
+  // Sample 24h stories
+  const insertStory = db.prepare(
+    'INSERT INTO stories (user_id, image_url, caption) VALUES (?, ?, ?)'
+  );
+  insertStory.run(priyaId, `/uploads/${assets.post2}`, 'Monsoon breeze in Kochi 🌧️');
+  insertStory.run(rohanId, `/uploads/${assets.post3}`, '6 AM sprint session 💪');
+  insertStory.run(aaravId, `/uploads/${assets.post1}`, 'Morning chai vibes ☕');
+
+  // Sample direct messages
+  const insertMsg = db.prepare(
+    'INSERT INTO messages (sender_id, receiver_id, body) VALUES (?, ?, ?)'
+  );
+  insertMsg.run(priyaId, aaravId, 'Hey Aarav! Loved your Jaipur shot ✨');
+  insertMsg.run(aaravId, priyaId, 'Thanks Priya! Picxora is feeling super smooth.');
+  insertMsg.run(rohanId, aaravId, 'Bhai evening me coffee pe milte hain?');
+
   return true;
 }
 

@@ -133,3 +133,64 @@ data class UpdateProfileRequest(
     val bio: String,
     val preferredLang: String
 )
+
+data class StoryDto(
+    val id: Long,
+    val imageUrl: String,
+    val caption: String,
+    val createdAt: String,
+    val expiresAt: String,
+    val isViewed: Boolean
+)
+
+data class StoryGroupDto(
+    val author: AuthorDto,
+    val isOwn: Boolean,
+    val hasUnseen: Boolean,
+    val stories: List<StoryDto>
+)
+
+data class StoriesResponse(
+    val groups: List<StoryGroupDto>
+)
+
+data class StorySingleResponse(
+    val story: StoryDto
+)
+
+data class StoryViewResponse(
+    val viewed: Boolean
+)
+
+data class DirectMessageDto(
+    val id: Long,
+    val senderId: Long,
+    val receiverId: Long,
+    val body: String,
+    val readAt: String = "",
+    val createdAt: String
+)
+
+data class ConversationDto(
+    val partner: AuthorDto,
+    val lastMessage: String,
+    val lastMessageAt: String,
+    val unreadCount: Int
+)
+
+data class ConversationsResponse(
+    val conversations: List<ConversationDto>
+)
+
+data class MessagesThreadResponse(
+    val partner: AuthorDto,
+    val messages: List<DirectMessageDto>
+)
+
+data class MessageSingleResponse(
+    val message: DirectMessageDto
+)
+
+data class SendMessageRequest(
+    val body: String
+)

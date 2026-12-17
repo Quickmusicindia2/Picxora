@@ -234,3 +234,78 @@ test('Full social workflow: post upload, like, bookmark, comment, follow, feed, 
   assert.equal(delPost.status, 200);
   assert.equal(fs.existsSync(path.join(uploadsDir, uploadedFilename)), false);
 });
+
+test('Stories (upload, list, view, delete) and Direct Chat (send, inbox, read)', async () => {
+  const aaravLogin = await apiJson('/api/auth/login', {
+    method: 'POST',
+    body: { identifier: 'aarav', password: 'demo1234' },
+  });
+  const aaravToken = aaravLogin.data.token;
+  const aaravId = aaravLogin.data.user.id;
+
+  const nehaLogin = await apiJson('/api/auth/login', {
+    method: 'POST',
+    body: { identifier: 'neha_k', password: 'password123' },
+  });
+  const nehaToken = nehaLogin.data.token;
+
+  // Neha uploads a story
+  const pngBuffer = generateGradientPng(64, 64, [20, 200, 120], [10, 40, 180], [255, 255, 255]);
+  const form = new FormData();
+  form.append('image', new Blob([pngBuffer], { type: 'image/png' }), 'story.png');
+  form.append('caption', 'Chai break!');
+
+  const createStory = await fetch(`${baseUrl}/api/stories`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${nehaToken}` },
+    body: form,
+  });
+  assert.equal(createStory.status, 201);
+  const storyId = (await createStory.json()).story.id;
+
+  // Aarav lists stories and sees Neha's story as unseen, then marks it viewed
+  const beforeView = await apiJson('/api/stories', { token: aaravToken });
+  assert.equal(beforeView.status, 200);
+  const nehaGroupBefore = beforeView.data.groups.find((g) => g.author.username === 'neha_k');
+  assert.ok(nehaGroupBefore);
+  assert.equal(nehaGroupBefore.hasUnseen, true);
+
+  const markView = await apiJson(`/api/stories/${storyId}/view`, {
+    method: 'POST',
+    token: aaravToken,
+  });
+  assert.equal(markView.status, 200);
+
+  const afterView = await apiJson('/api/stories', { token: aaravToken });
+  const nehaGroupAfter = afterView.data.groups.find((g) => g.author.username === 'neha_k');
+  assert.equal(nehaGroupAfter.hasUnseen, false);
+
+  const delStory = await apiJson(`/api/stories/${storyId}`, {
+    method: 'DELETE',
+    token: nehaToken,
+  });
+  assert.equal(delStory.status, 200);
+
+  // Direct Chat: Neha sends a message to Aarav
+  const sendMsg = await apiJson(`/api/messages/${aaravId}`, {
+    method: 'POST',
+    token: nehaToken,
+    body: { body: 'Namaste Aarav!' },
+  });
+  assert.equal(sendMsg.status, 201);
+  assert.equal(sendMsg.data.message.body, 'Namaste Aarav!');
+
+  const inbox = await apiJson('/api/messages/conversations', { token: aaravToken });
+  assert.equal(inbox.status, 200);
+  const nehaConvo = inbox.data.conversations.find((c) => c.partner.username === 'neha_k');
+  assert.ok(nehaConvo);
+  assert.equal(nehaConvo.unreadCount, 1);
+
+  const thread = await apiJson(`/api/messages/${nehaLogin.data.user.id}`, { token: aaravToken });
+  assert.equal(thread.status, 200);
+  assert.equal(thread.data.messages.length, 1);
+
+  const inboxAfter = await apiJson('/api/messages/conversations', { token: aaravToken });
+  const nehaConvoAfter = inboxAfter.data.conversations.find((c) => c.partner.username === 'neha_k');
+  assert.equal(nehaConvoAfter.unreadCount, 0);
+});

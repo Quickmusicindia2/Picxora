@@ -34,16 +34,22 @@ object Routes {
     const val MY_PROFILE = "my_profile"
     const val USER_PROFILE = "user_profile/{username}"
     const val EDIT_PROFILE = "edit_profile"
+    const val SETTINGS = "settings"
+    const val CHAT_LIST = "chat_list"
+    const val CHAT_THREAD = "chat_thread/{partnerId}"
 
     fun userProfile(username: String) = "user_profile/$username"
+    fun chatThread(partnerId: Long) = "chat_thread/$partnerId"
 }
 
 @Composable
 fun PicxoraMainShell(
     currentUser: UserDto,
     currentLanguage: AppLanguage,
+    currentBaseUrl: String,
     resolveUrl: (String) -> String,
     onLanguageChange: (AppLanguage) -> Unit,
+    onBaseUrlChange: (String) -> Unit,
     onLogout: () -> Unit
 ) {
     val strings = LocalStrings.current
@@ -54,6 +60,7 @@ fun PicxoraMainShell(
     val feedViewModel: FeedViewModel = viewModel()
     val exploreViewModel: ExploreViewModel = viewModel()
     val createPostViewModel: CreatePostViewModel = viewModel()
+    val chatViewModel: ChatViewModel = viewModel()
 
     val showBottomBar = currentRoute in listOf(
         Routes.FEED,
@@ -107,12 +114,16 @@ fun PicxoraMainShell(
                 val state by feedViewModel.uiState.collectAsState()
                 FeedScreen(
                     uiState = state,
-                    currentUserId = currentUser.id,
+                    currentUser = currentUser,
                     currentLanguage = currentLanguage,
                     resolveUrl = resolveUrl,
                     onLanguageChange = onLanguageChange,
                     onScopeChange = feedViewModel::setScope,
                     onRefresh = feedViewModel::loadFeed,
+                    onOpenChat = { navController.navigate(Routes.CHAT_LIST) },
+                    onUploadStory = feedViewModel::uploadStory,
+                    onMarkStoryViewed = feedViewModel::markStoryViewed,
+                    onDeleteStory = feedViewModel::deleteStory,
                     onAuthorClick = { username ->
                         if (username == currentUser.username) {
                             navController.navigate(Routes.MY_PROFILE)
@@ -181,6 +192,9 @@ fun PicxoraMainShell(
                     onBackClick = {},
                     onLanguageChange = onLanguageChange,
                     onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
+                    onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                    onOpenChat = { navController.navigate(Routes.CHAT_LIST) },
+                    onMessageUserClick = { partnerId -> navController.navigate(Routes.chatThread(partnerId)) },
                     onToggleFollow = profileVm::toggleFollow,
                     onOpenFollowers = { profileVm.openConnections(strings.followers, followers = true) },
                     onOpenFollowing = { profileVm.openConnections(strings.following, followers = false) },
@@ -217,6 +231,9 @@ fun PicxoraMainShell(
                     onBackClick = { navController.popBackStack() },
                     onLanguageChange = onLanguageChange,
                     onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
+                    onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                    onOpenChat = { navController.navigate(Routes.CHAT_LIST) },
+                    onMessageUserClick = { partnerId -> navController.navigate(Routes.chatThread(partnerId)) },
                     onToggleFollow = {
                         profileVm.toggleFollow()
                         feedViewModel.loadFeed()
@@ -252,6 +269,59 @@ fun PicxoraMainShell(
                             navController.popBackStack()
                         }
                     }
+                )
+            }
+
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    user = currentUser,
+                    currentLanguage = currentLanguage,
+                    currentBaseUrl = currentBaseUrl,
+                    onBackClick = { navController.popBackStack() },
+                    onLanguageChange = onLanguageChange,
+                    onBaseUrlChange = onBaseUrlChange,
+                    onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
+                    onLogoutClick = onLogout
+                )
+            }
+
+            composable(Routes.CHAT_LIST) {
+                val state by chatViewModel.listState.collectAsState()
+                LaunchedEffect(Unit) {
+                    chatViewModel.loadInbox()
+                }
+                ChatListScreen(
+                    uiState = state,
+                    currentUserId = currentUser.id,
+                    resolveUrl = resolveUrl,
+                    onBackClick = { navController.popBackStack() },
+                    onSearchChange = chatViewModel::updateSearch,
+                    onConversationClick = { partnerId ->
+                        navController.navigate(Routes.chatThread(partnerId))
+                    }
+                )
+            }
+
+            composable(
+                route = Routes.CHAT_THREAD,
+                arguments = listOf(navArgument("partnerId") { type = NavType.LongType })
+            ) { entry ->
+                val partnerId = entry.arguments?.getLong("partnerId") ?: return@composable
+                val state by chatViewModel.threadState.collectAsState()
+                LaunchedEffect(partnerId) {
+                    chatViewModel.loadThread(partnerId, showSpinner = true)
+                }
+                ChatThreadScreen(
+                    partnerId = partnerId,
+                    currentUserId = currentUser.id,
+                    uiState = state,
+                    resolveUrl = resolveUrl,
+                    onBackClick = { navController.popBackStack() },
+                    onPartnerClick = { username ->
+                        navController.navigate(Routes.userProfile(username))
+                    },
+                    onRefreshThread = { chatViewModel.loadThread(partnerId, showSpinner = false) },
+                    onSendMessage = { body -> chatViewModel.sendMessage(partnerId, body) }
                 )
             }
         }

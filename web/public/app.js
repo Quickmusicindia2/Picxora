@@ -51,6 +51,18 @@ const STRINGS = {
     mAgo: (m) => `${m}m ago`,
     hAgo: (h) => `${h}h ago`,
     dAgo: (d) => `${d}d ago`,
+    yourStory: 'Your Story',
+    addStory: 'Add to Story',
+    storyCaptionHint: 'Add a caption (optional)',
+    shareStory: 'Share Story',
+    settings: 'Settings',
+    messages: 'Messages',
+    messageBtn: 'Message',
+    typeMessage: 'Message...',
+    noChats: 'No messages yet',
+    startChat: 'Search someone below to start a chat.',
+    newChat: 'Start New Chat',
+    languageLabel: 'App Language',
   },
   hi: {
     appName: 'पिक्सोरा',
@@ -104,6 +116,18 @@ const STRINGS = {
     mAgo: (m) => `${m} मिनट पहले`,
     hAgo: (h) => `${h} घंटे पहले`,
     dAgo: (d) => `${d} दिन पहले`,
+    yourStory: 'आपकी स्टोरी',
+    addStory: 'नई स्टोरी जोड़ें',
+    storyCaptionHint: 'कैप्शन लिखें (वैकल्पिक)',
+    shareStory: 'स्टोरी साझा करें',
+    settings: 'सेटिंग्स',
+    messages: 'संदेश (Chat)',
+    messageBtn: 'संदेश',
+    typeMessage: 'संदेश लिखें...',
+    noChats: 'अभी कोई बातचीत नहीं',
+    startChat: 'बातचीत शुरू करने के लिए नीचे किसी को खोजें।',
+    newChat: 'नई बातचीत शुरू करें',
+    languageLabel: 'ऐप की भाषा',
   },
   hinglish: {
     appName: 'Picxora',
@@ -157,6 +181,18 @@ const STRINGS = {
     mAgo: (m) => `${m}m pehle`,
     hAgo: (h) => `${h}h pehle`,
     dAgo: (d) => `${d}d pehle`,
+    yourStory: 'Aapki Story',
+    addStory: 'Story Lagayein',
+    storyCaptionHint: 'Caption likhein (optional)',
+    shareStory: 'Story Share Karein',
+    settings: 'Settings',
+    messages: 'Messages',
+    messageBtn: 'Message',
+    typeMessage: 'Message likhein...',
+    noChats: 'Abhi koi chat nahi hai',
+    startChat: 'Chat shuru karne ke liye neeche search karein.',
+    newChat: 'Naya Chat Shuru Karein',
+    languageLabel: 'App Language',
   },
 };
 
@@ -169,6 +205,10 @@ const state = {
   tab: 'feed',
   feedScope: 'following',
   posts: [],
+  storyGroups: [],
+  activeStoryViewer: null,
+  storyDraftFile: null,
+  storyDraftUrl: '',
   exploreQuery: '',
   exploreUsers: [],
   explorePosts: [],
@@ -180,6 +220,12 @@ const state = {
   connectionsModal: null,
   previewPost: null,
   editProfileOpen: false,
+  settingsOpen: false,
+  chatConversations: [],
+  chatSearch: '',
+  chatUsers: [],
+  chatPartner: null,
+  chatMessages: [],
   draftImageFile: null,
   draftImageUrl: '',
   busy: false,
@@ -348,10 +394,44 @@ function renderPostCard(post) {
   `;
 }
 
+function renderStoryBar() {
+  const s = t();
+  const ownGroup = state.storyGroups.find((g) => g.isOwn);
+  const others = state.storyGroups.filter((g) => !g.isOwn);
+  const ownHasStories = ownGroup && ownGroup.stories.length > 0;
+
+  return `
+    <div class="stories-bar">
+      <div class="story-item">
+        <div class="story-avatar-wrap">
+          <div class="${ownHasStories ? (ownGroup.hasUnseen ? 'avatar-ring' : 'story-seen-ring') : ''}" ${ownHasStories ? `data-open-story="${state.user.id}"` : 'id="addStoryTrigger"'}>
+            ${renderAvatar(state.user.avatarUrl, state.user.fullName, 56)}
+          </div>
+          <span class="story-add-badge" id="addStoryPlus">+</span>
+        </div>
+        <div class="story-name">${escapeHtml(s.yourStory)}</div>
+      </div>
+      ${others.map((g) => `
+        <div class="story-item" data-open-story="${g.author.id}">
+          <div class="${g.hasUnseen ? 'avatar-ring' : 'story-seen-ring'}">
+            ${renderAvatar(g.author.avatarUrl, g.author.fullName, 56)}
+          </div>
+          <div class="story-name">${escapeHtml(g.author.username)}</div>
+        </div>
+      `).join('')}
+      <input id="storyImageInput" type="file" accept="image/*" hidden />
+    </div>
+  `;
+}
+
 function renderFeed() {
   const s = t();
   return `
-    ${renderTopbar(`<button class="icon-btn" id="refreshFeedBtn" title="Refresh">↻</button>`)}
+    ${renderTopbar(`
+      <button class="icon-btn" id="refreshFeedBtn" title="Refresh">↻</button>
+      <button class="icon-btn" id="openChatBtn" title="${escapeHtml(s.messages)}">✈️</button>
+    `)}
+    ${renderStoryBar()}
     <div class="chips">
       <button class="chip ${state.feedScope === 'following' ? 'active' : ''}" data-feed-scope="following">${escapeHtml(s.followingFeed)}</button>
       <button class="chip ${state.feedScope === 'discover' ? 'active' : ''}" data-feed-scope="discover">${escapeHtml(s.discoverFeed)}</button>
@@ -435,7 +515,7 @@ function renderProfile() {
 
   return `
     ${renderTopbar(u.isOwnProfile
-      ? `<button class="btn btn-sm btn-outline" id="logoutBtn">${escapeHtml(s.logout)}</button>`
+      ? `<button class="icon-btn" id="openChatBtn" title="${escapeHtml(s.messages)}">✈️</button><button class="icon-btn" id="openSettingsBtn" title="${escapeHtml(s.settings)}">⚙️</button>`
       : `<button class="btn btn-sm btn-outline" id="backFromProfileBtn">←</button>`)}
     <div class="profile-header">
       <div class="profile-top">
@@ -451,8 +531,14 @@ function renderProfile() {
         ${u.bio ? `<div style="font-size:14px;margin-top:4px">${escapeHtml(u.bio)}</div>` : ''}
       </div>
       ${u.isOwnProfile
-        ? `<button class="btn btn-outline" id="openEditProfileBtn">${escapeHtml(s.editProfile)}</button>`
-        : `<button class="btn ${u.isFollowing ? 'btn-outline' : 'btn-primary'}" id="profileFollowBtn">${escapeHtml(u.isFollowing ? s.following : s.follow)}</button>`}
+        ? `<div style="display:flex;gap:8px">
+             <button class="btn btn-outline" style="flex:1" id="openEditProfileBtn">${escapeHtml(s.editProfile)}</button>
+             <button class="btn btn-outline" style="flex:1" id="openSettingsBtn2">⚙️ ${escapeHtml(s.settings)}</button>
+           </div>`
+        : `<div style="display:flex;gap:8px">
+             <button class="btn ${u.isFollowing ? 'btn-outline' : 'btn-primary'}" style="flex:1" id="profileFollowBtn">${escapeHtml(u.isFollowing ? s.following : s.follow)}</button>
+             <button class="btn btn-outline" style="flex:1" data-open-thread="${u.id}">${escapeHtml(s.messageBtn)}</button>
+           </div>`}
       ${u.isOwnProfile ? `
         <div class="tabs">
           <button class="tab-btn ${state.profileTab === 'posts' ? 'active' : ''}" data-profile-tab="posts">${escapeHtml(s.posts)}</button>
@@ -558,7 +644,151 @@ function renderModals() {
       </div>
     `;
   }
+  if (state.settingsOpen && state.user) {
+    return `
+      <div class="modal-backdrop" id="modalBackdrop">
+        <div class="modal-sheet">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>⚙️ ${escapeHtml(s.settings)}</strong>
+            <button class="icon-btn" id="closeModalBtn">✕</button>
+          </div>
+          <div style="font-size:13px;color:var(--muted)">@${escapeHtml(state.user.username)} · ${escapeHtml(state.user.fullName)}</div>
+          <div>
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px">${escapeHtml(s.languageLabel)}</div>
+            <div class="chips" style="padding:0">
+              <button class="chip ${state.lang === 'en' ? 'active' : ''}" data-set-lang="en">English</button>
+              <button class="chip ${state.lang === 'hi' ? 'active' : ''}" data-set-lang="hi">हिन्दी</button>
+              <button class="chip ${state.lang === 'hinglish' ? 'active' : ''}" data-set-lang="hinglish">Hinglish</button>
+            </div>
+          </div>
+          <button class="btn btn-outline" id="openEditFromSettings">${escapeHtml(s.editProfile)}</button>
+          <button class="btn btn-danger" id="logoutBtn">${escapeHtml(s.logout)}</button>
+        </div>
+      </div>
+    `;
+  }
+  if (state.storyDraftFile) {
+    return `
+      <div class="modal-backdrop" id="modalBackdrop">
+        <div class="modal-sheet">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>${escapeHtml(s.addStory)}</strong>
+            <button class="icon-btn" id="closeModalBtn">✕</button>
+          </div>
+          <img src="${escapeHtml(state.storyDraftUrl)}" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:12px" />
+          <form id="storyUploadForm" style="display:flex;flex-direction:column;gap:10px">
+            <input class="input" name="caption" placeholder="${escapeHtml(s.storyCaptionHint)}" />
+            <button class="btn btn-primary" type="submit">${escapeHtml(s.shareStory)}</button>
+          </form>
+        </div>
+      </div>
+    `;
+  }
+  if (state.activeStoryViewer) {
+    const { group, index } = state.activeStoryViewer;
+    const story = group.stories[index];
+    if (!story) return '';
+    return `
+      <div class="story-viewer-overlay" id="storyViewerOverlay">
+        <div>
+          <div class="story-progress-row">
+            ${group.stories.map((_, i) => `<div class="story-progress-seg ${i <= index ? 'active' : ''}"></div>`).join('')}
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 14px">
+            <div style="display:flex;align-items:center;gap:8px">
+              ${renderAvatar(group.author.avatarUrl, group.author.fullName, 32)}
+              <div>
+                <div style="font-weight:700;font-size:13px">${escapeHtml(group.author.username)}</div>
+                <div class="muted">${escapeHtml(relativeTime(story.createdAt))}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px">
+              ${group.isOwn ? `<button class="btn btn-sm btn-danger" data-delete-story="${story.id}">${escapeHtml(s.delete)}</button>` : ''}
+              <button class="icon-btn" id="closeStoryBtn">✕</button>
+            </div>
+          </div>
+        </div>
+        <div style="flex:1;display:flex;align-items:center;justify-content:center;position:relative" id="storyTapArea">
+          <img src="${escapeHtml(story.imageUrl)}" style="max-width:100%;max-height:74vh;object-fit:contain" />
+        </div>
+        <div style="padding:14px 16px;background:rgba(0,0,0,0.6);min-height:48px;text-align:center">
+          ${story.caption ? escapeHtml(story.caption) : ''}
+        </div>
+      </div>
+    `;
+  }
   return '';
+}
+
+function renderChatList() {
+  const s = t();
+  const existingIds = new Set(state.chatConversations.map((c) => c.partner.id));
+  const others = state.chatUsers.filter((u) => u.id !== state.user.id && (!existingIds.has(u.id) || state.chatSearch));
+
+  return `
+    ${renderTopbar(`<button class="btn btn-sm btn-outline" id="backToFeedBtn">←</button>`)}
+    <div style="padding:10px 14px">
+      <div style="font-weight:800;font-size:18px;margin-bottom:8px">${escapeHtml(s.messages)}</div>
+      <input class="input" id="chatSearchInput" value="${escapeHtml(state.chatSearch)}" placeholder="${escapeHtml(s.searchPlaceholder)}" />
+    </div>
+    ${state.chatConversations.length === 0 ? `
+      <div class="empty-box" style="padding:20px">
+        <strong>${escapeHtml(s.noChats)}</strong>
+        <div class="muted">${escapeHtml(s.startChat)}</div>
+      </div>
+    ` : state.chatConversations.map((c) => `
+      <div class="chat-list-item" data-open-thread="${c.partner.id}">
+        ${renderAvatar(c.partner.avatarUrl, c.partner.fullName, 44, c.unreadCount > 0)}
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;justify-content:space-between">
+            <strong>${escapeHtml(c.partner.username)}</strong>
+            <span class="muted">${escapeHtml(relativeTime(c.lastMessageAt))}</span>
+          </div>
+          <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(c.lastMessage)}</div>
+        </div>
+        ${c.unreadCount > 0 ? `<span class="chat-badge">${c.unreadCount}</span>` : ''}
+      </div>
+    `).join('')}
+    ${others.length ? `
+      <div style="padding:12px 14px 4px;font-size:12px;font-weight:700;color:var(--pink)">${escapeHtml(s.newChat)}</div>
+      ${others.map((u) => `
+        <div class="chat-list-item" data-open-thread="${u.id}">
+          ${renderAvatar(u.avatarUrl, u.fullName, 40)}
+          <div style="flex:1">
+            <div style="font-weight:700">${escapeHtml(u.username)}</div>
+            <div class="muted">${escapeHtml(u.fullName)}</div>
+          </div>
+          <button class="btn btn-sm btn-outline">${escapeHtml(s.messageBtn)}</button>
+        </div>
+      `).join('')}
+    ` : ''}
+  `;
+}
+
+function renderChatThread() {
+  const s = t();
+  const partner = state.chatPartner;
+  return `
+    ${renderTopbar(`<button class="btn btn-sm btn-outline" id="backToChatListBtn">←</button>`)}
+    ${partner ? `
+      <div style="padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px" class="clickable" data-open-user="${escapeHtml(partner.username)}">
+        ${renderAvatar(partner.avatarUrl, partner.fullName, 36)}
+        <div><strong>${escapeHtml(partner.username)}</strong><div class="muted">${escapeHtml(partner.fullName)}</div></div>
+      </div>
+    ` : ''}
+    <div class="chat-thread">
+      ${state.chatMessages.map((m) => `
+        <div class="chat-bubble-row ${m.senderId === state.user.id ? 'mine' : ''}">
+          <div class="chat-bubble">${escapeHtml(m.body)}</div>
+          <div class="muted" style="margin-top:2px">${escapeHtml(relativeTime(m.createdAt))}</div>
+        </div>
+      `).join('')}
+    </div>
+    <form class="chat-composer" id="sendMsgForm">
+      <input class="input" name="body" placeholder="${escapeHtml(s.typeMessage)}" required />
+      <button class="btn btn-primary" type="submit">${escapeHtml(s.send)}</button>
+    </form>
+  `;
 }
 
 function renderBottomNav() {
@@ -582,18 +812,42 @@ function render() {
   }
 
   let content = '';
+  let hideBottomNav = false;
   if (state.tab === 'feed') content = renderFeed();
   else if (state.tab === 'explore') content = renderExplore();
   else if (state.tab === 'create') content = renderCreate();
+  else if (state.tab === 'chatList') { content = renderChatList(); hideBottomNav = true; }
+  else if (state.tab === 'chatThread') { content = renderChatThread(); hideBottomNav = true; }
   else content = renderProfile();
 
-  root.innerHTML = content + renderBottomNav() + renderModals();
+  root.innerHTML = content + (hideBottomNav ? '' : renderBottomNav()) + renderModals();
   bindEvents();
 }
 
 async function loadFeed() {
-  const data = await api(`/api/posts/feed?scope=${encodeURIComponent(state.feedScope)}`);
-  state.posts = data.posts;
+  const [feedData, storyData] = await Promise.all([
+    api(`/api/posts/feed?scope=${encodeURIComponent(state.feedScope)}`),
+    api('/api/stories').catch(() => ({ groups: [] })),
+  ]);
+  state.posts = feedData.posts;
+  state.storyGroups = storyData.groups || [];
+  render();
+}
+
+async function loadChatList() {
+  const [convosRes, usersRes] = await Promise.all([
+    api('/api/messages/conversations'),
+    api(`/api/users/search?q=${encodeURIComponent(state.chatSearch.trim())}`),
+  ]);
+  state.chatConversations = convosRes.conversations;
+  state.chatUsers = usersRes.users;
+  render();
+}
+
+async function loadChatThread(partnerId) {
+  const res = await api(`/api/messages/${partnerId}`);
+  state.chatPartner = res.partner;
+  state.chatMessages = res.messages;
   render();
 }
 
@@ -903,11 +1157,143 @@ function bindEvents() {
 
   document.getElementById('logoutBtn')?.addEventListener('click', logout);
 
+  document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
+    state.settingsOpen = true;
+    render();
+  });
+  document.getElementById('openSettingsBtn2')?.addEventListener('click', () => {
+    state.settingsOpen = true;
+    render();
+  });
+  document.getElementById('openEditFromSettings')?.addEventListener('click', () => {
+    state.settingsOpen = false;
+    state.editProfileOpen = true;
+    render();
+  });
+  document.querySelectorAll('[data-set-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.lang = btn.dataset.setLang;
+      localStorage.setItem('picxora_lang', state.lang);
+      render();
+    });
+  });
+
+  document.getElementById('addStoryTrigger')?.addEventListener('click', () => {
+    document.getElementById('storyImageInput')?.click();
+  });
+  document.getElementById('addStoryPlus')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    document.getElementById('storyImageInput')?.click();
+  });
+  document.getElementById('storyImageInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      state.storyDraftFile = file;
+      state.storyDraftUrl = URL.createObjectURL(file);
+      render();
+    }
+  });
+  document.getElementById('storyUploadForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    fd.append('image', state.storyDraftFile);
+    await api('/api/stories', { method: 'POST', body: fd });
+    state.storyDraftFile = null;
+    state.storyDraftUrl = '';
+    showToast('Story added!');
+    await loadFeed();
+  });
+
+  document.querySelectorAll('[data-open-story]').forEach((el) => {
+    el.addEventListener('click', async () => {
+      const uid = Number(el.dataset.openStory);
+      const group = state.storyGroups.find((g) => g.author.id === uid);
+      if (group && group.stories.length) {
+        state.activeStoryViewer = { group, index: 0 };
+        render();
+        await api(`/api/stories/${group.stories[0].id}/view`, { method: 'POST' }).catch(() => {});
+      }
+    });
+  });
+
+  document.getElementById('closeStoryBtn')?.addEventListener('click', async () => {
+    state.activeStoryViewer = null;
+    await loadFeed();
+  });
+
+  document.getElementById('storyTapArea')?.addEventListener('click', async (e) => {
+    if (!state.activeStoryViewer) return;
+    const { group, index } = state.activeStoryViewer;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const isLeft = (e.clientX - rect.left) < rect.width * 0.35;
+    if (isLeft) {
+      if (index > 0) {
+        state.activeStoryViewer = { group, index: index - 1 };
+        render();
+      }
+    } else if (index < group.stories.length - 1) {
+      const nextIdx = index + 1;
+      state.activeStoryViewer = { group, index: nextIdx };
+      render();
+      await api(`/api/stories/${group.stories[nextIdx].id}/view`, { method: 'POST' }).catch(() => {});
+    } else {
+      state.activeStoryViewer = null;
+      await loadFeed();
+    }
+  });
+
+  document.querySelectorAll('[data-delete-story]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const sid = Number(btn.dataset.deleteStory);
+      await api(`/api/stories/${sid}`, { method: 'DELETE' });
+      state.activeStoryViewer = null;
+      await loadFeed();
+    });
+  });
+
+  document.getElementById('openChatBtn')?.addEventListener('click', async () => {
+    state.tab = 'chatList';
+    await loadChatList();
+  });
+  document.getElementById('backToFeedBtn')?.addEventListener('click', async () => {
+    state.tab = 'feed';
+    await loadFeed();
+  });
+  document.getElementById('backToChatListBtn')?.addEventListener('click', async () => {
+    state.tab = 'chatList';
+    await loadChatList();
+  });
+  document.getElementById('chatSearchInput')?.addEventListener('input', (e) => {
+    state.chatSearch = e.target.value;
+    clearTimeout(bindEvents._chatTimer);
+    bindEvents._chatTimer = setTimeout(loadChatList, 250);
+  });
+  document.querySelectorAll('[data-open-thread]').forEach((el) => {
+    el.addEventListener('click', async () => {
+      const pid = Number(el.dataset.openThread);
+      state.tab = 'chatThread';
+      await loadChatThread(pid);
+    });
+  });
+  document.getElementById('sendMsgForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = new FormData(e.target).get('body');
+    const res = await api(`/api/messages/${state.chatPartner.id}`, {
+      method: 'POST',
+      json: { body },
+    });
+    state.chatMessages.push(res.message);
+    render();
+  });
+
   document.getElementById('closeModalBtn')?.addEventListener('click', () => {
     state.commentsModal = null;
     state.connectionsModal = null;
     state.previewPost = null;
     state.editProfileOpen = false;
+    state.settingsOpen = false;
+    state.storyDraftFile = null;
+    state.storyDraftUrl = '';
     render();
   });
 
@@ -917,6 +1303,9 @@ function bindEvents() {
       state.connectionsModal = null;
       state.previewPost = null;
       state.editProfileOpen = false;
+      state.settingsOpen = false;
+      state.storyDraftFile = null;
+      state.storyDraftUrl = '';
       render();
     }
   });

@@ -49,8 +49,10 @@ class MainActivity : ComponentActivity() {
                         PicxoraMainShell(
                             currentUser = currentUser!!,
                             currentLanguage = language,
+                            currentBaseUrl = baseUrl,
                             resolveUrl = sessionManager::resolveMediaUrl,
                             onLanguageChange = sessionManager::setLanguage,
+                            onBaseUrlChange = sessionManager::setBaseUrl,
                             onLogout = sessionManager::clearSession
                         )
                     }

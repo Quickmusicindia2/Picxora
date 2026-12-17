@@ -96,4 +96,32 @@ interface ApiService {
 
     @GET("api/users/{id}/following")
     suspend fun getFollowing(@Path("id") userId: Long): UsersListResponse
+
+    @GET("api/stories")
+    suspend fun getStories(): StoriesResponse
+
+    @Multipart
+    @POST("api/stories")
+    suspend fun createStory(
+        @Part image: MultipartBody.Part,
+        @Part("caption") caption: RequestBody
+    ): StorySingleResponse
+
+    @POST("api/stories/{id}/view")
+    suspend fun markStoryViewed(@Path("id") storyId: Long): StoryViewResponse
+
+    @DELETE("api/stories/{id}")
+    suspend fun deleteStory(@Path("id") storyId: Long): DeleteResponse
+
+    @GET("api/messages/conversations")
+    suspend fun getConversations(): ConversationsResponse
+
+    @GET("api/messages/{userId}")
+    suspend fun getMessagesThread(@Path("userId") userId: Long): MessagesThreadResponse
+
+    @POST("api/messages/{userId}")
+    suspend fun sendMessage(
+        @Path("userId") userId: Long,
+        @Body request: SendMessageRequest
+    ): MessageSingleResponse
 }

@@ -10,8 +10,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +38,9 @@ fun ProfileScreen(
     onBackClick: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onEditProfileClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onOpenChat: () -> Unit,
+    onMessageUserClick: (Long) -> Unit,
     onToggleFollow: () -> Unit,
     onOpenFollowers: () -> Unit,
     onOpenFollowing: () -> Unit,
@@ -175,8 +179,11 @@ fun ProfileScreen(
                         currentLanguage = currentLanguage,
                         onSelect = onLanguageChange
                     )
-                    IconButton(onClick = onLogoutClick) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = strings.logout)
+                    IconButton(onClick = onOpenChat) {
+                        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = strings.messagesTitle)
+                    }
+                    IconButton(onClick = onSettingsClick) {
+                        Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle)
                     }
                 }
             }
@@ -261,23 +268,51 @@ fun ProfileScreen(
 
                             Spacer(Modifier.height(14.dp))
                             if (user.isOwnProfile) {
-                                OutlinedButton(
-                                    onClick = onEditProfileClick,
-                                    modifier = Modifier.fillMaxWidth()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(strings.editProfile)
+                                    OutlinedButton(
+                                        onClick = onEditProfileClick,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(strings.editProfile)
+                                    }
+                                    OutlinedButton(
+                                        onClick = onSettingsClick,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Settings,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(strings.settingsTitle)
+                                    }
                                 }
                             } else {
-                                Button(
-                                    onClick = onToggleFollow,
-                                    colors = if (user.isFollowing) {
-                                        ButtonDefaults.outlinedButtonColors()
-                                    } else {
-                                        ButtonDefaults.buttonColors()
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(if (user.isFollowing) strings.following else strings.follow)
+                                    Button(
+                                        onClick = onToggleFollow,
+                                        colors = if (user.isFollowing) {
+                                            ButtonDefaults.outlinedButtonColors()
+                                        } else {
+                                            ButtonDefaults.buttonColors()
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(if (user.isFollowing) strings.following else strings.follow)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onMessageUserClick(user.id) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(strings.messageBtn)
+                                    }
                                 }
                             }
 

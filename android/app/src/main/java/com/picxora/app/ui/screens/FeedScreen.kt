@@ -1,14 +1,19 @@
 package com.picxora.app.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,13 +24,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.picxora.app.R
 import com.picxora.app.data.local.AppLanguage
 import com.picxora.app.data.model.PostDto
+import com.picxora.app.data.model.StoryGroupDto
+import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.CommentsBottomSheet
 import com.picxora.app.ui.components.LanguageSelectorChip
 import com.picxora.app.ui.components.PostCard
+import com.picxora.app.ui.components.StoryBar
+import com.picxora.app.ui.components.StoryViewerDialog
 import com.picxora.app.ui.theme.PicxoraBrandGradient
 import com.picxora.app.viewmodel.FeedUiState
 
@@ -33,12 +43,16 @@ import com.picxora.app.viewmodel.FeedUiState
 @Composable
 fun FeedScreen(
     uiState: FeedUiState,
-    currentUserId: Long?,
+    currentUser: UserDto,
     currentLanguage: AppLanguage,
     resolveUrl: (String) -> String,
     onLanguageChange: (AppLanguage) -> Unit,
     onScopeChange: (String) -> Unit,
     onRefresh: () -> Unit,
+    onOpenChat: () -> Unit,
+    onUploadStory: (Uri, String, () -> Unit) -> Unit,
+    onMarkStoryViewed: (Long) -> Unit,
+    onDeleteStory: (Long) -> Unit,
     onAuthorClick: (String) -> Unit,
     onLikeToggle: (PostDto) -> Unit,
     onBookmarkToggle: (PostDto) -> Unit,
@@ -49,6 +63,79 @@ fun FeedScreen(
     onDeleteComment: (Long) -> Unit
 ) {
     val strings = LocalStrings.current
+    val currentUserId = currentUser.id
+    var activeStoryGroup by remember { mutableStateOf<StoryGroupDto?>(null) }
+    var pendingStoryUri by remember { mutableStateOf<Uri?>(null) }
+    var storyCaption by remember { mutableStateOf("") }
+
+    val storyPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            pendingStoryUri = uri
+            storyCaption = ""
+        }
+    }
+
+    // Keep open story group synced when stories list refreshes (e.g. after delete)
+    val syncedActiveGroup = activeStoryGroup?.let { open ->
+        uiState.storyGroups.firstOrNull { it.author.id == open.author.id }
+    }
+    if (syncedActiveGroup != null) {
+        StoryViewerDialog(
+            group = syncedActiveGroup,
+            currentUserId = currentUserId,
+            resolveUrl = resolveUrl,
+            onViewed = onMarkStoryViewed,
+            onDelete = onDeleteStory,
+            onDismiss = { activeStoryGroup = null }
+        )
+    }
+
+    pendingStoryUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { if (!uiState.isUploadingStory) pendingStoryUri = null },
+            title = { Text(strings.addStoryTitle, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AsyncImage(
+                        model = uri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                    OutlinedTextField(
+                        value = storyCaption,
+                        onValueChange = { storyCaption = it },
+                        placeholder = { Text(strings.storyCaptionHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUploadStory(uri, storyCaption) {
+                            pendingStoryUri = null
+                        }
+                    },
+                    enabled = !uiState.isUploadingStory
+                ) {
+                    Text(if (uiState.isUploadingStory) strings.uploading else strings.shareStory)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingStoryUri = null },
+                    enabled = !uiState.isUploadingStory
+                ) { Text(strings.cancel) }
+            }
+        )
+    }
 
     if (uiState.commentsState.post != null) {
         CommentsBottomSheet(
@@ -100,8 +187,27 @@ fun FeedScreen(
                 IconButton(onClick = onRefresh) {
                     Icon(Icons.Default.Refresh, contentDescription = strings.retry)
                 }
+                IconButton(onClick = onOpenChat) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Send,
+                        contentDescription = strings.messagesTitle
+                    )
+                }
             }
         )
+
+        StoryBar(
+            currentUser = currentUser,
+            storyGroups = uiState.storyGroups,
+            resolveUrl = resolveUrl,
+            onAddStoryClick = {
+                storyPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onStoryGroupClick = { group -> activeStoryGroup = group }
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
 
         Row(
             modifier = Modifier

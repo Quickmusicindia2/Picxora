@@ -4,7 +4,9 @@ import path from 'node:path';
 import { verifyToken } from './auth.js';
 import { sendError, sendJson } from './httpHelpers.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerMessageRoutes } from './routes/messages.js';
 import { registerPostRoutes } from './routes/posts.js';
+import { registerStoryRoutes } from './routes/stories.js';
 import { registerUserRoutes } from './routes/users.js';
 
 const MIME_TYPES = new Map([
@@ -65,6 +67,8 @@ export function createRequestHandler({
 
   registerAuthRoutes({ router, db, jwtSecret });
   registerPostRoutes({ router, db, uploadsDir });
+  registerStoryRoutes({ router, db, uploadsDir });
+  registerMessageRoutes({ router, db });
   registerUserRoutes({ router, db, uploadsDir });
 
   return async (req, res) => {
