@@ -13,11 +13,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +74,7 @@ fun FeedScreen(
     var activeStoryGroup by remember { mutableStateOf<StoryGroupDto?>(null) }
     var pendingStoryUri by remember { mutableStateOf<Uri?>(null) }
     var storyCaption by remember { mutableStateOf("") }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
 
     val storyPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -161,6 +162,56 @@ fun FeedScreen(
         )
     }
 
+    if (showNotificationsSheet) {
+        ModalBottomSheet(onDismissRequest = { showNotificationsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = strings.notificationsTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_notifications_bell),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Text(
+                    text = strings.noNotificationsYet,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                OutlinedButton(
+                    onClick = {
+                        showNotificationsSheet = false
+                        onRefresh()
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(strings.retry)
+                }
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             windowInsets = WindowInsets(0),
@@ -182,6 +233,8 @@ fun FeedScreen(
                     )
                     Text(
                         text = strings.appName,
+                        maxLines = 1,
+                        softWrap = false,
                         style = TextStyle(
                             brush = PicxoraBrandGradient,
                             fontSize = 22.sp,
@@ -191,20 +244,18 @@ fun FeedScreen(
                 }
             },
             actions = {
-                LanguageSelectorChip(
-                    currentLanguage = currentLanguage,
-                    onSelect = onLanguageChange
-                )
                 IconButton(onClick = onCreatePostClick) {
-                    Icon(Icons.Outlined.AddBox, contentDescription = strings.createPostTitle)
-                }
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Default.Refresh, contentDescription = strings.retry)
-                }
-                IconButton(onClick = onOpenChat) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.Send,
-                        contentDescription = strings.messagesTitle
+                        imageVector = Icons.Outlined.AddBox,
+                        contentDescription = strings.createPostTitle,
+                        modifier = Modifier.size(25.dp)
+                    )
+                }
+                IconButton(onClick = { showNotificationsSheet = true }) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_notifications_bell),
+                        contentDescription = strings.notificationsTitle,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -258,7 +309,11 @@ fun FeedScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize()
+        ) {
             when {
                 uiState.isLoading && uiState.posts.isEmpty() -> {
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
