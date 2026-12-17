@@ -51,7 +51,7 @@ class Router {
   }
 }
 
-export function createApp({
+export function createRequestHandler({
   db,
   uploadsDir = path.resolve(process.cwd(), 'uploads'),
   jwtSecret = process.env.JWT_SECRET || 'picxora-dev-secret-change-in-production',
@@ -67,7 +67,7 @@ export function createApp({
   registerPostRoutes({ router, db, uploadsDir });
   registerUserRoutes({ router, db, uploadsDir });
 
-  const server = http.createServer(async (req, res) => {
+  return async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -132,7 +132,9 @@ export function createApp({
         sendError(res, status, message);
       }
     }
-  });
+  };
+}
 
-  return server;
+export function createApp(options) {
+  return http.createServer(createRequestHandler(options));
 }

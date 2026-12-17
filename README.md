@@ -18,6 +18,16 @@ Picxora is a full-stack Instagram-style core social application built with:
 - **Explore & Search**: Search users and posts, 3-column explore grid, Follow/Unfollow
 - **Profile**: Posts & Saved tabs, Followers/Following modal lists, Edit Profile with avatar upload & preferred language
 
+## Live Web Preview (`pnpm`)
+
+Run the unified web preview + backend API + SQLite server on port `3000`:
+
+```bash
+pnpm start     # Production server at http://127.0.0.1:3000
+pnpm dev       # Watch mode
+pnpm test      # Run backend + web integration tests
+```
+
 ## Backend Setup & Tests
 
 ```bash

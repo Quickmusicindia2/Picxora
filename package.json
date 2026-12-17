@@ -1,0 +1,13 @@
+{
+  "name": "picxora-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Picxora Android, Web Preview, and Node.js SQLite Backend",
+  "scripts": {
+    "start": "pnpm --filter picxora-web start",
+    "dev": "pnpm --filter picxora-web dev",
+    "api": "pnpm --filter picxora-backend start",
+    "seed": "pnpm --filter picxora-backend seed",
+    "test": "node --test backend/tests/*.test.js web/tests/*.test.js"
+  }
+}
