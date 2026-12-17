@@ -1,6 +1,5 @@
 package com.picxora.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -133,7 +132,7 @@ fun PostCard(
                 modifier = Modifier.fillMaxSize()
             )
 
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = showHeartOverlay,
                 enter = scaleIn(
                     animationSpec = spring(
