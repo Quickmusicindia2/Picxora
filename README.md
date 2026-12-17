@@ -1,7 +1,7 @@
 # Picxora — Native Android Social App + Node.js Backend
 
 <p align="center">
-  <img src="assets/picxora-logo.jpg" alt="Picxora Logo" width="140" />
+  <img src="assets/picxora-logo.svg" alt="Picxora Logo" width="140" />
 </p>
 
 Picxora is a full-stack Instagram-style core social application built with:

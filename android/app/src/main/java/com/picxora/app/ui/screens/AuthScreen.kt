@@ -119,7 +119,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             Image(
-                painter = painterResource(id = R.drawable.picxora_logo),
+                painter = painterResource(id = R.drawable.ic_picxora_logo),
                 contentDescription = strings.appName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

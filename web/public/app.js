@@ -314,6 +314,35 @@ function logout() {
   render();
 }
 
+const SVG_PATHS = {
+  home: '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />',
+  homeFilled: '<path fill="currentColor" stroke="none" d="M12 2.2 2.5 10a1 1 0 0 0-.5.85V20a2 2 0 0 0 2 2h5.5v-6.5a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5V22H20a2 2 0 0 0 2-2v-9.15a1 1 0 0 0-.5-.85L12 2.2Z" />',
+  search: '<circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />',
+  plusBox: '<rect x="3" y="3" width="18" height="18" rx="4" /><path d="M12 8v8M8 12h8" />',
+  plus: '<path d="M12 5v14M5 12h14" />',
+  user: '<circle cx="12" cy="8" r="4" /><path d="M4 20c0-3.6 3.6-6 8-6s8 2.4 8 6" />',
+  userFilled: '<circle cx="12" cy="8" r="4.5" fill="currentColor" stroke="none" /><path fill="currentColor" stroke="none" d="M4 20.5C4 16.6 7.6 14 12 14s8 2.6 8 6.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" />',
+  heart: '<path d="M12 20.5s-7.5-4.7-9.2-9.2C1.7 8.4 3.6 5 7 5c2 0 3.7 1.1 5 2.8C13.3 6.1 15 5 17 5c3.4 0 5.3 3.4 4.2 6.3-1.7 4.5-9.2 9.2-9.2 9.2z" />',
+  heartFilled: '<path fill="currentColor" stroke="none" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />',
+  comment: '<path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5z" />',
+  bookmark: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />',
+  bookmarkFilled: '<path fill="currentColor" stroke="none" d="M6 2a2 2 0 0 0-2 2v18l8-4.5L20 22V4a2 2 0 0 0-2-2H6z" />',
+  send: '<path d="M22 2 11 13" /><path d="m22 2-7 20-4-9-9-4Z" />',
+  settings: '<circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />',
+  close: '<path d="M18 6 6 18M6 6l12 12" />',
+  back: '<path d="M19 12H5M12 19l-7-7 7-7" />',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" />',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />',
+  doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" />',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />',
+};
+
+function svgIcon(name, size = 21) {
+  const path = SVG_PATHS[name] || '';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+}
+
 function renderAvatar(avatarUrl, name, size = 38, ring = false) {
   const initial = escapeHtml((name || 'U').trim().charAt(0).toUpperCase());
   const inner = avatarUrl
@@ -327,7 +356,7 @@ function renderTopbar(extraRight = '') {
   return `
     <header class="topbar">
       <div class="brand-row">
-        <img class="brand-logo" src="/assets/picxora-logo.jpg" alt="Picxora" />
+        <img class="brand-logo" src="/assets/picxora-logo.svg" alt="Picxora" />
         <span class="brand-title">${escapeHtml(s.appName)}</span>
       </div>
       <div style="display:flex;align-items:center;gap:8px">
@@ -349,7 +378,7 @@ function renderAuth() {
     ${renderTopbar()}
     <div class="auth-wrap">
       <div class="auth-hero">
-        <img src="/assets/picxora-logo.jpg" alt="Picxora" />
+        <img src="/assets/picxora-logo.svg" alt="Picxora" />
         <div class="brand-title" style="font-size:32px">${escapeHtml(s.appName)}</div>
         <p>${escapeHtml(s.tagline)}</p>
       </div>
@@ -389,16 +418,16 @@ function renderPostCard(post) {
             ${post.location ? `<div class="muted">${escapeHtml(post.location)}</div>` : ''}
           </div>
         </div>
-        ${isOwner ? `<button class="btn btn-sm btn-danger" data-delete-post="${post.id}">${escapeHtml(s.delete)}</button>` : ''}
+        ${isOwner ? `<button class="btn btn-sm btn-danger" data-delete-post="${post.id}" title="${escapeHtml(s.delete)}">${svgIcon('trash', 15)}</button>` : ''}
       </div>
       <div class="post-image-wrap" data-dbl-like="${post.id}">
         <img src="${escapeHtml(post.imageUrl)}" alt="${escapeHtml(post.caption)}" />
       </div>
       <div class="post-actions">
-        <button class="icon-btn ${post.isLiked ? 'liked' : ''}" data-like-post="${post.id}">${post.isLiked ? '♥' : '♡'}</button>
-        <button class="icon-btn" data-open-comments="${post.id}">💬</button>
+        <button class="icon-btn ${post.isLiked ? 'liked' : ''}" data-like-post="${post.id}">${svgIcon(post.isLiked ? 'heartFilled' : 'heart', 22)}</button>
+        <button class="icon-btn" data-open-comments="${post.id}">${svgIcon('comment', 21)}</button>
         <span class="spacer"></span>
-        <button class="icon-btn" data-bookmark-post="${post.id}">${post.isBookmarked ? '🔖' : '📑'}</button>
+        <button class="icon-btn" data-bookmark-post="${post.id}">${svgIcon(post.isBookmarked ? 'bookmarkFilled' : 'bookmark', 21)}</button>
       </div>
       <div class="post-meta">
         <strong>${escapeHtml(s.likes(post.likesCount))}</strong>
@@ -423,7 +452,7 @@ function renderStoryBar() {
           <div class="${ownHasStories ? (ownGroup.hasUnseen ? 'avatar-ring' : 'story-seen-ring') : ''}" ${ownHasStories ? `data-open-story="${state.user.id}"` : 'id="addStoryTrigger"'}>
             ${renderAvatar(state.user.avatarUrl, state.user.fullName, 56)}
           </div>
-          <span class="story-add-badge" id="addStoryPlus">+</span>
+          <span class="story-add-badge" id="addStoryPlus">${svgIcon('plus', 13)}</span>
         </div>
         <div class="story-name">${escapeHtml(s.yourStory)}</div>
       </div>
@@ -444,8 +473,8 @@ function renderFeed() {
   const s = t();
   return `
     ${renderTopbar(`
-      <button class="icon-btn" id="refreshFeedBtn" title="Refresh">↻</button>
-      <button class="icon-btn" id="openChatBtn" title="${escapeHtml(s.messages)}">✈️</button>
+      <button class="icon-btn" id="refreshFeedBtn" title="Refresh">${svgIcon('refresh', 20)}</button>
+      <button class="icon-btn" id="openChatBtn" title="${escapeHtml(s.messages)}">${svgIcon('send', 20)}</button>
     `)}
     ${renderStoryBar()}
     <div class="chips">
@@ -508,7 +537,7 @@ function renderCreate() {
       <label class="upload-box">
         ${state.draftImageUrl
           ? `<img src="${escapeHtml(state.draftImageUrl)}" alt="Preview" />`
-          : `<span style="font-size:32px">📷</span><span class="muted">${escapeHtml(s.pickPhoto)}</span>`}
+          : `<span style="color:var(--pink)">${svgIcon('camera', 40)}</span><span class="muted">${escapeHtml(s.pickPhoto)}</span>`}
         <input id="postImageInput" type="file" accept="image/*" hidden />
       </label>
       <textarea class="textarea" name="caption" rows="3" placeholder="${escapeHtml(s.captionHint)}"></textarea>
@@ -531,8 +560,8 @@ function renderProfile() {
 
   return `
     ${renderTopbar(u.isOwnProfile
-      ? `<button class="icon-btn" id="openChatBtn" title="${escapeHtml(s.messages)}">✈️</button><button class="icon-btn" id="openSettingsBtn" title="${escapeHtml(s.settings)}">⚙️</button>`
-      : `<button class="btn btn-sm btn-outline" id="backFromProfileBtn">←</button>`)}
+      ? `<button class="icon-btn" id="openChatBtn" title="${escapeHtml(s.messages)}">${svgIcon('send', 20)}</button><button class="icon-btn" id="openSettingsBtn" title="${escapeHtml(s.settings)}">${svgIcon('settings', 20)}</button>`
+      : `<button class="icon-btn" id="backFromProfileBtn">${svgIcon('back', 20)}</button>`)}
     <div class="profile-header">
       <div class="profile-top">
         ${renderAvatar(u.avatarUrl, u.fullName, 74, true)}
@@ -549,7 +578,7 @@ function renderProfile() {
       ${u.isOwnProfile
         ? `<div style="display:flex;gap:8px">
              <button class="btn btn-outline" style="flex:1" id="openEditProfileBtn">${escapeHtml(s.editProfile)}</button>
-             <button class="btn btn-outline" style="flex:1" id="openSettingsBtn2">⚙️ ${escapeHtml(s.settings)}</button>
+             <button class="btn btn-outline" style="flex:1" id="openSettingsBtn2">${svgIcon('settings', 16)} ${escapeHtml(s.settings)}</button>
            </div>`
         : `<div style="display:flex;gap:8px">
              <button class="btn ${u.isFollowing ? 'btn-outline' : 'btn-primary'}" style="flex:1" id="profileFollowBtn">${escapeHtml(u.isFollowing ? s.following : s.follow)}</button>
@@ -585,7 +614,7 @@ function renderModals() {
         <div class="modal-sheet">
           <div style="display:flex;justify-content:space-between;align-items:center">
             <strong>${escapeHtml(s.comments)}</strong>
-            <button class="icon-btn" id="closeModalBtn">✕</button>
+            <button class="icon-btn" id="closeModalBtn">${svgIcon('close', 20)}</button>
           </div>
           ${comments.length === 0 ? `<div class="muted">${escapeHtml(s.noComments)}</div>` : comments.map((c) => `
             <div style="display:flex;gap:10px;align-items:flex-start">
@@ -595,7 +624,7 @@ function renderModals() {
                 <div style="font-size:14px">${escapeHtml(c.body)}</div>
               </div>
               ${(state.user.id === c.author.id || state.user.id === post.author.id)
-                ? `<button class="btn btn-sm btn-danger" data-delete-comment="${c.id}">✕</button>` : ''}
+                ? `<button class="btn btn-sm btn-danger" data-delete-comment="${c.id}">${svgIcon('trash', 14)}</button>` : ''}
             </div>
           `).join('')}
           <form id="commentForm" style="display:flex;gap:8px;margin-top:6px">
@@ -613,7 +642,7 @@ function renderModals() {
         <div class="modal-sheet">
           <div style="display:flex;justify-content:space-between;align-items:center">
             <strong>${escapeHtml(title)}</strong>
-            <button class="icon-btn" id="closeModalBtn">✕</button>
+            <button class="icon-btn" id="closeModalBtn">${svgIcon('close', 20)}</button>
           </div>
           ${users.length === 0 ? `<div class="muted">—</div>` : users.map((u) => `
             <div style="display:flex;align-items:center;gap:10px" class="clickable" data-open-user="${escapeHtml(u.username)}">
@@ -632,7 +661,7 @@ function renderModals() {
         <div class="modal-sheet">
           <div style="display:flex;justify-content:space-between;align-items:center">
             <strong class="clickable" data-open-user="${escapeHtml(p.author.username)}">@${escapeHtml(p.author.username)}</strong>
-            <button class="icon-btn" id="closeModalBtn">✕</button>
+            <button class="icon-btn" id="closeModalBtn">${svgIcon('close', 20)}</button>
           </div>
           ${renderPostCard(p)}
         </div>
@@ -645,7 +674,7 @@ function renderModals() {
         <div class="modal-sheet">
           <div style="display:flex;justify-content:space-between;align-items:center">
             <strong>${escapeHtml(s.editProfile)}</strong>
-            <button class="icon-btn" id="closeModalBtn">✕</button>
+            <button class="icon-btn" id="closeModalBtn">${svgIcon('close', 20)}</button>
           </div>
           <form id="editProfileForm" style="display:flex;flex-direction:column;gap:10px">
             <label class="btn btn-outline" style="text-align:center">
@@ -665,8 +694,8 @@ function renderModals() {
       <div class="modal-backdrop" id="modalBackdrop">
         <div class="modal-sheet">
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <strong>⚙️ ${escapeHtml(s.settings)}</strong>
-            <button class="icon-btn" id="closeModalBtn">✕</button>
+            <strong style="display:inline-flex;align-items:center;gap:6px">${svgIcon('settings', 18)} ${escapeHtml(s.settings)}</strong>
+            <button class="icon-btn" id="closeModalBtn">${svgIcon('close', 20)}</button>
           </div>
           <div style="font-size:13px;color:var(--muted)">@${escapeHtml(state.user.username)} · ${escapeHtml(state.user.fullName)}</div>
           <div>
@@ -677,9 +706,9 @@ function renderModals() {
               <button class="chip ${state.lang === 'hinglish' ? 'active' : ''}" data-set-lang="hinglish">Hinglish</button>
             </div>
           </div>
-          <button class="btn btn-outline" id="openEditFromSettings">${escapeHtml(s.editProfile)}</button>
-          <button class="btn btn-outline" id="openTermsBtn">📄 ${escapeHtml(s.termsTitle)}</button>
-          <button class="btn btn-outline" id="openPrivacyBtn">🔒 ${escapeHtml(s.privacyTitle)}</button>
+          <button class="btn btn-outline" id="openEditFromSettings">${svgIcon('user', 16)} ${escapeHtml(s.editProfile)}</button>
+          <button class="btn btn-outline" id="openTermsBtn">${svgIcon('doc', 16)} ${escapeHtml(s.termsTitle)}</button>
+          <button class="btn btn-outline" id="openPrivacyBtn">${svgIcon('lock', 16)} ${escapeHtml(s.privacyTitle)}</button>
           <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:4px 2px">
             <span>${escapeHtml(s.appVersion)}</span>
             <strong>v1.0.0 (1)</strong>
@@ -695,7 +724,7 @@ function renderModals() {
         <div class="modal-sheet">
           <div style="display:flex;justify-content:space-between;align-items:center">
             <strong>${escapeHtml(state.legalModal.title)}</strong>
-            <button class="icon-btn" id="closeModalBtn">✕</button>
+            <button class="icon-btn" id="closeModalBtn">${svgIcon('close', 20)}</button>
           </div>
           <p style="font-size:14px;line-height:1.55;color:var(--text)">${escapeHtml(state.legalModal.body)}</p>
           <button class="btn btn-primary" id="closeLegalBtn">${escapeHtml(s.cancel)}</button>
@@ -709,7 +738,7 @@ function renderModals() {
         <div class="modal-sheet">
           <div style="display:flex;justify-content:space-between;align-items:center">
             <strong>${escapeHtml(s.addStory)}</strong>
-            <button class="icon-btn" id="closeModalBtn">✕</button>
+            <button class="icon-btn" id="closeModalBtn">${svgIcon('close', 20)}</button>
           </div>
           <img src="${escapeHtml(state.storyDraftUrl)}" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:12px" />
           <form id="storyUploadForm" style="display:flex;flex-direction:column;gap:10px">
@@ -739,8 +768,8 @@ function renderModals() {
               </div>
             </div>
             <div style="display:flex;gap:8px">
-              ${group.isOwn ? `<button class="btn btn-sm btn-danger" data-delete-story="${story.id}">${escapeHtml(s.delete)}</button>` : ''}
-              <button class="icon-btn" id="closeStoryBtn">✕</button>
+              ${group.isOwn ? `<button class="btn btn-sm btn-danger" data-delete-story="${story.id}">${svgIcon('trash', 15)}</button>` : ''}
+              <button class="icon-btn" id="closeStoryBtn">${svgIcon('close', 20)}</button>
             </div>
           </div>
         </div>
@@ -762,7 +791,7 @@ function renderChatList() {
   const others = state.chatUsers.filter((u) => u.id !== state.user.id && (!existingIds.has(u.id) || state.chatSearch));
 
   return `
-    ${renderTopbar(`<button class="btn btn-sm btn-outline" id="backToFeedBtn">←</button>`)}
+    ${renderTopbar(`<button class="icon-btn" id="backToFeedBtn">${svgIcon('back', 20)}</button>`)}
     <div style="padding:10px 14px">
       <div style="font-weight:800;font-size:18px;margin-bottom:8px">${escapeHtml(s.messages)}</div>
       <input class="input" id="chatSearchInput" value="${escapeHtml(state.chatSearch)}" placeholder="${escapeHtml(s.searchPlaceholder)}" />
@@ -805,7 +834,7 @@ function renderChatThread() {
   const s = t();
   const partner = state.chatPartner;
   return `
-    ${renderTopbar(`<button class="btn btn-sm btn-outline" id="backToChatListBtn">←</button>`)}
+    ${renderTopbar(`<button class="icon-btn" id="backToChatListBtn">${svgIcon('back', 20)}</button>`)}
     ${partner ? `
       <div style="padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px" class="clickable" data-open-user="${escapeHtml(partner.username)}">
         ${renderAvatar(partner.avatarUrl, partner.fullName, 36)}
@@ -831,10 +860,10 @@ function renderBottomNav() {
   const s = t();
   return `
     <nav class="bottom-nav">
-      <button class="nav-item ${state.tab === 'feed' ? 'active' : ''}" data-nav="feed"><span>🏠</span><span>${escapeHtml(s.home)}</span></button>
-      <button class="nav-item ${state.tab === 'explore' ? 'active' : ''}" data-nav="explore"><span>🔍</span><span>${escapeHtml(s.explore)}</span></button>
-      <button class="nav-item ${state.tab === 'create' ? 'active' : ''}" data-nav="create"><span>➕</span><span>${escapeHtml(s.post)}</span></button>
-      <button class="nav-item ${state.tab === 'profile' ? 'active' : ''}" data-nav="profile"><span>👤</span><span>${escapeHtml(s.profile)}</span></button>
+      <button class="nav-item ${state.tab === 'feed' ? 'active' : ''}" data-nav="feed">${svgIcon(state.tab === 'feed' ? 'homeFilled' : 'home', 22)}<span>${escapeHtml(s.home)}</span></button>
+      <button class="nav-item ${state.tab === 'explore' ? 'active' : ''}" data-nav="explore">${svgIcon('search', 22)}<span>${escapeHtml(s.explore)}</span></button>
+      <button class="nav-item ${state.tab === 'create' ? 'active' : ''}" data-nav="create">${svgIcon('plusBox', 22)}<span>${escapeHtml(s.post)}</span></button>
+      <button class="nav-item ${state.tab === 'profile' ? 'active' : ''}" data-nav="profile">${svgIcon(state.tab === 'profile' ? 'userFilled' : 'user', 22)}<span>${escapeHtml(s.profile)}</span></button>
     </nav>
   `;
 }
@@ -1009,7 +1038,8 @@ function bindEvents() {
       const id = Number(box.dataset.dblLike);
       const burst = document.createElement('div');
       burst.className = 'heart-burst';
-      burst.textContent = '🤍';
+      burst.innerHTML = svgIcon('heartFilled', 84);
+      burst.style.color = '#ffffff';
       box.appendChild(burst);
       const post = state.posts.find((p) => p.id === id) || state.previewPost;
       if (post && !post.isLiked) {

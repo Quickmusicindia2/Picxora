@@ -45,8 +45,9 @@ test('Web preview serves HTML, CSS, JS, logo asset, and API on same origin', asy
   const jsRes = await fetch(`${baseUrl}/app.js`);
   assert.equal(jsRes.status, 200);
 
-  const logoRes = await fetch(`${baseUrl}/assets/picxora-logo.jpg`);
+  const logoRes = await fetch(`${baseUrl}/assets/picxora-logo.svg`);
   assert.equal(logoRes.status, 200);
+  assert.equal(logoRes.headers.get('content-type'), 'image/svg+xml');
 
   const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
