@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.picxora.app.data.local.AppLanguage
+import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.model.PostDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.LanguageSelectorChip
@@ -82,7 +83,7 @@ fun ProfileScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AsyncImage(
-                        model = resolveUrl(post.imageUrl),
+                        model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
                         contentDescription = post.caption,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -353,7 +354,7 @@ fun ProfileScreen(
                     } else {
                         items(displayedPosts, key = { it.id }) { post ->
                             AsyncImage(
-                                model = resolveUrl(post.imageUrl),
+                                model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
                                 contentDescription = post.caption,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

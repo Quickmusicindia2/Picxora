@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.model.PostDto
 import com.picxora.app.data.model.UserSummaryDto
 import com.picxora.app.i18n.LocalStrings
@@ -54,7 +55,7 @@ fun ExploreScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AsyncImage(
-                        model = resolveUrl(post.imageUrl),
+                        model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
                         contentDescription = post.caption,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -205,7 +206,7 @@ fun ExploreScreen(
                 } else {
                     items(uiState.posts, key = { it.id }) { post ->
                         AsyncImage(
-                            model = resolveUrl(post.imageUrl),
+                            model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
                             contentDescription = post.caption,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier

@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.ui.theme.PicxoraBrandGradient
 
 @Composable
@@ -47,7 +48,7 @@ fun UserAvatar(
     ) {
         if (imageUrl.isNotBlank()) {
             AsyncImage(
-                model = imageUrl,
+                model = ImageCompressor.toCoilModel(imageUrl),
                 contentDescription = fallbackName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

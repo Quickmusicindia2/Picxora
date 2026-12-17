@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.model.StoryGroupDto
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
@@ -211,7 +212,7 @@ fun StoryViewerDialog(
                 }
         ) {
             AsyncImage(
-                model = resolveUrl(currentStory.imageUrl),
+                model = ImageCompressor.toCoilModel(resolveUrl(currentStory.imageUrl)),
                 contentDescription = currentStory.caption,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()

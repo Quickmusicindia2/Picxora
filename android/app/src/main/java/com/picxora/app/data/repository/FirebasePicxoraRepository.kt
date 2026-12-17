@@ -8,15 +8,17 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.storage.FirebaseStorage
+import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.local.SessionManager
 import com.picxora.app.data.model.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import java.util.UUID
 
 class FirebasePicxoraRepository(
     private val context: Context,
@@ -52,10 +54,11 @@ class FirebasePicxoraRepository(
         return FirebaseFirestore.getInstance()
     }
 
-    private fun storage(): FirebaseStorage {
-        ensureInitialized()
-        return FirebaseStorage.getInstance()
-    }
+    private suspend fun <T> withFirebaseTimeout(action: String, block: suspend () -> T): T =
+        withTimeoutOrNull(15_000L) { block() }
+            ?: throw IllegalStateException(
+                "$action timed out. Check internet and verify Cloud Firestore Database + Auth are enabled in Firebase Console."
+            )
 
     private fun requireUid(): String =
         auth().currentUser?.uid
@@ -69,14 +72,14 @@ class FirebasePicxoraRepository(
         return fmt.format(Date(millis))
     }
 
-    private suspend fun uploadImage(folder: String, uri: Uri): String {
-        val uid = requireUid()
-        val resolver = context.contentResolver
-        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IllegalStateException("Cannot read selected image")
-        val ref = storage().reference.child("$folder/$uid/${UUID.randomUUID()}.jpg")
-        ref.putBytes(bytes).await()
-        return ref.downloadUrl.await().toString()
+    private suspend fun uploadImage(folder: String, uri: Uri): String = withContext(Dispatchers.IO) {
+        val isAvatar = folder == "avatars"
+        ImageCompressor.compressToDataUri(
+            context = context,
+            uri = uri,
+            maxDimension = if (isAvatar) 320 else 720,
+            maxBytes = if (isAvatar) 120_000 else 240_000
+        )
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -129,38 +132,39 @@ class FirebasePicxoraRepository(
         )
     }
 
-    override suspend fun login(identifier: String, password: String): AuthResponse {
-        val clean = identifier.trim().lowercase()
-        val email = if (clean.contains("@")) {
-            clean
-        } else {
-            val snap = db().collection("users")
-                .whereEqualTo("username", clean)
-                .limit(1)
-                .get()
-                .await()
-            val userDoc = snap.documents.firstOrNull()
-                ?: throw IllegalStateException("Invalid credentials")
-            userDoc.getString("email")
-                ?: throw IllegalStateException("Invalid credentials")
-        }
+    override suspend fun login(identifier: String, password: String): AuthResponse =
+        withFirebaseTimeout("Firebase Login") {
+            val clean = identifier.trim().lowercase()
+            val email = if (clean.contains("@")) {
+                clean
+            } else {
+                val snap = db().collection("users")
+                    .whereEqualTo("username", clean)
+                    .limit(1)
+                    .get()
+                    .await()
+                val userDoc = snap.documents.firstOrNull()
+                    ?: throw IllegalStateException("Invalid credentials")
+                userDoc.getString("email")
+                    ?: throw IllegalStateException("Invalid credentials")
+            }
 
-        val result = auth().signInWithEmailAndPassword(email, password).await()
-        val fbUser = result.user ?: throw IllegalStateException("Login failed")
-        val doc = db().collection("users").document(fbUser.uid).get().await()
-        val user = if (doc.exists()) {
-            docToUser(doc, fbUser.uid)
-        } else {
-            UserDto(
-                id = fbUser.uid,
-                username = email.substringBefore("@"),
-                fullName = fbUser.displayName ?: email.substringBefore("@"),
-                email = email,
-                isOwnProfile = true
-            )
+            val result = auth().signInWithEmailAndPassword(email, password).await()
+            val fbUser = result.user ?: throw IllegalStateException("Login failed")
+            val doc = db().collection("users").document(fbUser.uid).get().await()
+            val user = if (doc.exists()) {
+                docToUser(doc, fbUser.uid)
+            } else {
+                UserDto(
+                    id = fbUser.uid,
+                    username = email.substringBefore("@"),
+                    fullName = fbUser.displayName ?: email.substringBefore("@"),
+                    email = email,
+                    isOwnProfile = true
+                )
+            }
+            AuthResponse(token = fbUser.uid, user = user)
         }
-        return AuthResponse(token = fbUser.uid, user = user)
-    }
 
     override suspend fun register(
         username: String,
@@ -168,7 +172,7 @@ class FirebasePicxoraRepository(
         email: String,
         password: String,
         preferredLang: String
-    ): AuthResponse {
+    ): AuthResponse = withFirebaseTimeout("Firebase Register") {
         val cleanUsername = username.trim().lowercase()
         val cleanFullName = fullName.trim()
         val cleanEmail = email.trim().lowercase()
@@ -221,7 +225,7 @@ class FirebasePicxoraRepository(
             createdAt = createdAt,
             isOwnProfile = true
         )
-        return AuthResponse(token = fbUser.uid, user = user)
+        AuthResponse(token = fbUser.uid, user = user)
     }
 
     override suspend fun getFeed(scope: String): FeedResponse {

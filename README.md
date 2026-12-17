@@ -38,12 +38,12 @@ node src/server.js            # Start backend on http://0.0.0.0:4000
 
 On first start, `seedIfEmpty` creates 3 demo accounts (`aarav`, `priya`, `rohan` — password `demo1234`) and 4 sample posts.
 
-## Firebase Setup (Primary Android Backend)
+## Firebase Setup (100% Free Spark Plan — No Card Required)
 
 1. In [Firebase Console](https://console.firebase.google.com/), create a project and add an Android app with package name **`com.picxora.app`**.
-2. Enable **Authentication** (Email/Password), **Cloud Firestore**, and **Firebase Storage** (apply `firebase/firestore.rules` and `firebase/storage.rules`).
-3. **Option A (Recommended for release)**: Download `google-services.json` and place it at `android/app/google-services.json`, then rebuild the APK.
-4. **Option B (No rebuild needed)**: Open the Picxora APK → tap the **Settings (⚙️)** gear icon on the Login screen → enter your **Project ID**, **App ID**, **API Key**, and **Storage Bucket** (or switch to **Custom Server** to test locally with `pnpm api`).
+2. Enable **Authentication** (Email/Password) and **Firestore Database** (apply `firebase/firestore.rules`). **Firebase Storage (Blaze plan) is NOT required** — photos, stories, and avatars are automatically compressed on-device and stored directly in Firestore.
+3. **Option A (Recommended)**: Download `google-services.json` and place it at `android/app/google-services.json`, then rebuild the APK.
+4. **Option B (No rebuild needed)**: Open the Picxora APK → tap the **Settings (⚙️)** gear icon on the Login screen → enter your **Project ID**, **App ID**, and **API Key** (or switch to **Custom Server** to test locally with `pnpm api`).
 
 ## Android App Setup
 

@@ -47,7 +47,7 @@ fun BackendConfigFields(
         if (mode == BackendMode.FIREBASE) {
             if (isFirebaseBundled) {
                 Text(
-                    text = "✓ google-services.json detected. Firebase Auth, Firestore & Storage are ready.",
+                    text = "✓ google-services.json detected. Firebase Auth & Firestore are ready (100% Spark Free Plan — no paid Storage needed).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )

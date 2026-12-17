@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.model.PostDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.i18n.formatRelativeTime
@@ -126,7 +127,7 @@ fun PostCard(
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
-                model = resolveUrl(post.imageUrl),
+                model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
                 contentDescription = post.caption,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
