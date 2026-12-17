@@ -19,7 +19,7 @@ data class FeedUiState(
     val posts: List<PostDto> = emptyList(),
     val reelsPosts: List<PostDto> = emptyList(),
     val storyGroups: List<StoryGroupDto> = emptyList(),
-    val scope: String = "following",
+    val scope: String = "discover",
     val isLoading: Boolean = false,
     val isLoadingReels: Boolean = false,
     val isUploadingStory: Boolean = false,

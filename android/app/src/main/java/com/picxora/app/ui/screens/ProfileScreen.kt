@@ -186,16 +186,6 @@ fun ProfileScreen(
             },
             actions = {
                 if (!showBackButton || user?.isOwnProfile == true) {
-                    LanguageSelectorChip(
-                        currentLanguage = currentLanguage,
-                        onSelect = onLanguageChange
-                    )
-                    IconButton(onClick = onCreatePostClick) {
-                        Icon(Icons.Outlined.AddBox, contentDescription = strings.createPostTitle)
-                    }
-                    IconButton(onClick = onOpenChat) {
-                        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = strings.messagesTitle)
-                    }
                     IconButton(onClick = onSettingsClick) {
                         Icon(Icons.Default.Settings, contentDescription = strings.settingsTitle)
                     }

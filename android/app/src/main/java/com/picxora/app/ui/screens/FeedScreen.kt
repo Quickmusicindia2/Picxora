@@ -272,41 +272,6 @@ fun FeedScreen(
             },
             onStoryGroupClick = { group -> activeStoryGroup = group }
         )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            listOf(
-                "following" to strings.followingFeed,
-                "discover" to strings.discoverFeed
-            ).forEach { (scopeKey, label) ->
-                val selected = uiState.scope == scopeKey
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .clickable { onScopeChange(scopeKey) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
         PullToRefreshBox(
@@ -379,23 +344,11 @@ fun FeedScreen(
                                 textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(20.dp))
-                            if (uiState.scope != "discover") {
-                                PicxoraGradientButton(
-                                    text = strings.switchToDiscover,
-                                    onClick = { onScopeChange("discover") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                            }
-                            OutlinedButton(
+                            PicxoraGradientButton(
+                                text = strings.createPostTitle,
                                 onClick = onCreatePostClick,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp)
-                            ) {
-                                Text(strings.createPostTitle, fontWeight = FontWeight.SemiBold)
-                            }
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }

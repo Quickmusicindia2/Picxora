@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -377,21 +376,12 @@ fun ReelsScreen(
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = onCreatePostClick) {
-                    Icon(
-                        imageVector = Icons.Outlined.AddBox,
-                        contentDescription = strings.createPostTitle,
-                        tint = Color.White
-                    )
-                }
-                IconButton(onClick = onRefresh) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = strings.retry,
-                        tint = Color.White
-                    )
-                }
+            IconButton(onClick = onCreatePostClick) {
+                Icon(
+                    imageVector = Icons.Outlined.AddBox,
+                    contentDescription = strings.createPostTitle,
+                    tint = Color.White
+                )
             }
         }
     }
