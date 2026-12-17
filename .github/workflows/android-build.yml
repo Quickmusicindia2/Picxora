@@ -22,6 +22,14 @@ jobs:
         with:
           gradle-version: 8.9
 
+      - name: Restore google-services.json from secret
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          fi
+
       - name: Build Debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon
