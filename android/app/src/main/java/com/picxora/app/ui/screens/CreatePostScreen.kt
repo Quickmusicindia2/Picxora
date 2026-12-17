@@ -34,7 +34,8 @@ fun CreatePostScreen(
     onCaptionChange: (String) -> Unit,
     onLocationChange: (String) -> Unit,
     onShareClick: () -> Unit,
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
+    isReelMode: Boolean = false
 ) {
     val strings = LocalStrings.current
     val picker = rememberLauncherForActivityResult(
@@ -45,7 +46,12 @@ fun CreatePostScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(strings.createPostTitle, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    text = if (isReelMode) strings.createReelTitle else strings.createPostTitle,
+                    fontWeight = FontWeight.Bold
+                )
+            },
             windowInsets = WindowInsets(0),
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background
@@ -158,7 +164,11 @@ fun CreatePostScreen(
             }
 
             PicxoraGradientButton(
-                text = if (uiState.isUploading) strings.uploading else strings.sharePost,
+                text = when {
+                    uiState.isUploading -> strings.uploading
+                    isReelMode -> strings.shareReel
+                    else -> strings.sharePost
+                },
                 onClick = onShareClick,
                 enabled = uiState.selectedUri != null && !uiState.isUploading,
                 isLoading = uiState.isUploading,

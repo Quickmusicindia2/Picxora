@@ -1,5 +1,9 @@
 package com.picxora.app.ui.navigation
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,6 +37,7 @@ import com.picxora.app.data.local.BackendMode
 import com.picxora.app.data.local.FirebaseConfig
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
+import com.picxora.app.ui.components.CreateMenuBottomSheet
 import com.picxora.app.ui.components.UserAvatar
 import com.picxora.app.ui.screens.*
 import com.picxora.app.viewmodel.*
@@ -42,6 +47,8 @@ object Routes {
     const val REELS = "reels"
     const val EXPLORE = "explore"
     const val CREATE = "create"
+    const val CREATE_WITH_TYPE = "create/{type}"
+    const val LIVE = "live"
     const val MY_PROFILE = "my_profile"
     const val USER_PROFILE = "user_profile/{username}"
     const val EDIT_PROFILE = "edit_profile"
@@ -49,6 +56,7 @@ object Routes {
     const val CHAT_LIST = "chat_list"
     const val CHAT_THREAD = "chat_thread/{partnerId}"
 
+    fun create(isReel: Boolean = false) = "create/${if (isReel) "reel" else "post"}"
     fun userProfile(username: String) = "user_profile/$username"
     fun chatThread(partnerId: String) = "chat_thread/$partnerId"
 }
@@ -75,6 +83,68 @@ fun PicxoraMainShell(
     val exploreViewModel: ExploreViewModel = viewModel()
     val createPostViewModel: CreatePostViewModel = viewModel()
     val chatViewModel: ChatViewModel = viewModel()
+
+    val feedState by feedViewModel.uiState.collectAsState()
+    var showCreateMenu by remember { mutableStateOf(false) }
+    var pendingStoryUri by remember { mutableStateOf<Uri?>(null) }
+    var storyCaption by remember { mutableStateOf("") }
+
+    val storyPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            pendingStoryUri = uri
+            storyCaption = ""
+        }
+    }
+
+    if (showCreateMenu) {
+        CreateMenuBottomSheet(
+            onDismiss = { showCreateMenu = false },
+            onSelectPost = { navController.navigate(Routes.create(isReel = false)) },
+            onSelectReels = { navController.navigate(Routes.create(isReel = true)) },
+            onSelectStory = {
+                storyPicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onSelectLive = { navController.navigate(Routes.LIVE) }
+        )
+    }
+
+    pendingStoryUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { if (!feedState.isUploadingStory) pendingStoryUri = null },
+            title = { Text(strings.addStoryTitle) },
+            text = {
+                OutlinedTextField(
+                    value = storyCaption,
+                    onValueChange = { storyCaption = it },
+                    placeholder = { Text(strings.storyCaptionHint) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        feedViewModel.uploadStory(uri, storyCaption) {
+                            pendingStoryUri = null
+                        }
+                    },
+                    enabled = !feedState.isUploadingStory
+                ) {
+                    Text(if (feedState.isUploadingStory) strings.uploading else strings.shareStory)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingStoryUri = null },
+                    enabled = !feedState.isUploadingStory
+                ) { Text(strings.cancel) }
+            }
+        )
+    }
 
     val showBottomBar = currentRoute in listOf(
         Routes.FEED,
@@ -208,7 +278,7 @@ fun PicxoraMainShell(
                     currentLanguage = currentLanguage,
                     resolveUrl = resolveUrl,
                     onLanguageChange = onLanguageChange,
-                    onCreatePostClick = { navController.navigate(Routes.CREATE) },
+                    onCreatePostClick = { showCreateMenu = true },
                     onScopeChange = feedViewModel::setScope,
                     onRefresh = feedViewModel::loadFeed,
                     onOpenChat = { navController.navigate(Routes.CHAT_LIST) },
@@ -239,7 +309,7 @@ fun PicxoraMainShell(
                     currentUserId = currentUser.id,
                     resolveUrl = resolveUrl,
                     onRefresh = feedViewModel::loadReels,
-                    onCreatePostClick = { navController.navigate(Routes.CREATE) },
+                    onCreatePostClick = { showCreateMenu = true },
                     onAuthorClick = { username ->
                         if (username == currentUser.username) {
                             navigateBottomTab(Routes.MY_PROFILE)
@@ -274,6 +344,36 @@ fun PicxoraMainShell(
                 )
             }
 
+            composable(
+                route = Routes.CREATE_WITH_TYPE,
+                arguments = listOf(navArgument("type") { type = NavType.StringType })
+            ) { entry ->
+                val isReel = entry.arguments?.getString("type") == "reel"
+                val state by createPostViewModel.uiState.collectAsState()
+                CreatePostScreen(
+                    uiState = state,
+                    onImageSelected = createPostViewModel::setImage,
+                    onCaptionChange = createPostViewModel::setCaption,
+                    onLocationChange = createPostViewModel::setLocation,
+                    onShareClick = {
+                        createPostViewModel.uploadPost {
+                            feedViewModel.loadFeed()
+                            feedViewModel.loadReels()
+                            exploreViewModel.search()
+                            if (isReel) {
+                                navigateBottomTab(Routes.REELS)
+                            } else {
+                                navController.navigate(Routes.FEED) {
+                                    popUpTo(Routes.FEED) { inclusive = true }
+                                }
+                            }
+                        }
+                    },
+                    onBackClick = { navController.popBackStack() },
+                    isReelMode = isReel
+                )
+            }
+
             composable(Routes.CREATE) {
                 val state by createPostViewModel.uiState.collectAsState()
                 CreatePostScreen(
@@ -292,6 +392,14 @@ fun PicxoraMainShell(
                         }
                     },
                     onBackClick = { navController.popBackStack() }
+                )
+            }
+
+            composable(Routes.LIVE) {
+                LiveScreen(
+                    currentUser = currentUser,
+                    resolveUrl = resolveUrl,
+                    onCloseClick = { navController.popBackStack() }
                 )
             }
 
