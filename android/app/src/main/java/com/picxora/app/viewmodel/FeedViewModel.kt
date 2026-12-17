@@ -17,9 +17,11 @@ import kotlinx.coroutines.launch
 
 data class FeedUiState(
     val posts: List<PostDto> = emptyList(),
+    val reelsPosts: List<PostDto> = emptyList(),
     val storyGroups: List<StoryGroupDto> = emptyList(),
     val scope: String = "following",
     val isLoading: Boolean = false,
+    val isLoadingReels: Boolean = false,
     val isUploadingStory: Boolean = false,
     val error: String? = null,
     val commentsState: CommentsModalState = CommentsModalState()
@@ -52,6 +54,11 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         posts = feedRes.posts,
+                        reelsPosts = if (it.scope == "discover" || it.reelsPosts.isEmpty()) {
+                            feedRes.posts.ifEmpty { it.reelsPosts }
+                        } else {
+                            it.reelsPosts
+                        },
                         storyGroups = storiesRes?.groups ?: it.storyGroups,
                         isLoading = false
                     )
@@ -60,6 +67,19 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(isLoading = false, error = err.readableError("Failed to load feed"))
                 }
+            }
+        }
+    }
+
+    fun loadReels() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingReels = true) }
+            runCatching {
+                app.repository().getFeed(scope = "discover")
+            }.onSuccess { res ->
+                _uiState.update { it.copy(reelsPosts = res.posts, isLoadingReels = false) }
+            }.onFailure {
+                _uiState.update { it.copy(isLoadingReels = false) }
             }
         }
     }
@@ -144,7 +164,10 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                 app.repository().deletePost(post.id)
             }.onSuccess {
                 _uiState.update { state ->
-                    state.copy(posts = state.posts.filterNot { it.id == post.id })
+                    state.copy(
+                        posts = state.posts.filterNot { it.id == post.id },
+                        reelsPosts = state.reelsPosts.filterNot { it.id == post.id }
+                    )
                 }
             }
         }
@@ -189,6 +212,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                     val updatedPost = target.copy(commentsCount = target.commentsCount + 1)
                     state.copy(
                         posts = state.posts.map { if (it.id == target.id) updatedPost else it },
+                        reelsPosts = state.reelsPosts.map { if (it.id == target.id) updatedPost else it },
                         commentsState = state.commentsState.copy(
                             post = updatedPost,
                             comments = updatedComments
@@ -212,6 +236,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     state.copy(
                         posts = state.posts.map { if (it.id == target.id) updatedPost else it },
+                        reelsPosts = state.reelsPosts.map { if (it.id == target.id) updatedPost else it },
                         commentsState = state.commentsState.copy(
                             post = updatedPost,
                             comments = updatedComments
@@ -224,7 +249,10 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun replacePost(updated: PostDto) {
         _uiState.update { state ->
-            state.copy(posts = state.posts.map { if (it.id == updated.id) updated else it })
+            state.copy(
+                posts = state.posts.map { if (it.id == updated.id) updated else it },
+                reelsPosts = state.reelsPosts.map { if (it.id == updated.id) updated else it }
+            )
         }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -194,6 +195,9 @@ fun FeedScreen(
                     currentLanguage = currentLanguage,
                     onSelect = onLanguageChange
                 )
+                IconButton(onClick = onCreatePostClick) {
+                    Icon(Icons.Outlined.AddBox, contentDescription = strings.createPostTitle)
+                }
                 IconButton(onClick = onRefresh) {
                     Icon(Icons.Default.Refresh, contentDescription = strings.retry)
                 }

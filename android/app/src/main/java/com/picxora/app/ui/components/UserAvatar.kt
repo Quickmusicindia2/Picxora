@@ -46,6 +46,19 @@ fun UserAvatar(
         modifier = ringModifier.background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(PicxoraBrandGradient),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = fallbackName.take(1).uppercase().ifBlank { "U" },
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall
+            )
+        }
         if (imageUrl.isNotBlank()) {
             AsyncImage(
                 model = ImageCompressor.toCoilModel(imageUrl),
@@ -53,20 +66,6 @@ fun UserAvatar(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(PicxoraBrandGradient),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = fallbackName.take(1).uppercase().ifBlank { "U" },
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleSmall
-                )
-            }
         }
     }
 }

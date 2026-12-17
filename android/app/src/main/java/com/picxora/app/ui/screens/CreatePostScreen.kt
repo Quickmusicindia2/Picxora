@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -32,7 +33,8 @@ fun CreatePostScreen(
     onImageSelected: (android.net.Uri?) -> Unit,
     onCaptionChange: (String) -> Unit,
     onLocationChange: (String) -> Unit,
-    onShareClick: () -> Unit
+    onShareClick: () -> Unit,
+    onBackClick: () -> Unit = {}
 ) {
     val strings = LocalStrings.current
     val picker = rememberLauncherForActivityResult(
@@ -47,7 +49,12 @@ fun CreatePostScreen(
             windowInsets = WindowInsets(0),
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background
-            )
+            ),
+            navigationIcon = {
+                IconButton(onClick = onBackClick) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.cancel)
+                }
+            }
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 

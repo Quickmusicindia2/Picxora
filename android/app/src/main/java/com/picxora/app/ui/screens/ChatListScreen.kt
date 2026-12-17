@@ -28,7 +28,8 @@ fun ChatListScreen(
     resolveUrl: (String) -> String,
     onBackClick: () -> Unit,
     onSearchChange: (String) -> Unit,
-    onConversationClick: (String) -> Unit
+    onConversationClick: (String) -> Unit,
+    showBackButton: Boolean = true
 ) {
     val strings = LocalStrings.current
 
@@ -40,8 +41,10 @@ fun ChatListScreen(
                 containerColor = MaterialTheme.colorScheme.background
             ),
             navigationIcon = {
-                IconButton(onClick = onBackClick) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                if (showBackButton) {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    }
                 }
             }
         )

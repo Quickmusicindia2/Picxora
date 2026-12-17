@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material3.*
@@ -53,7 +54,8 @@ fun ProfileScreen(
     onUserClick: (String) -> Unit,
     onDeletePost: (PostDto) -> Unit,
     onLogoutClick: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onCreatePostClick: () -> Unit = {}
 ) {
     val strings = LocalStrings.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -188,6 +190,9 @@ fun ProfileScreen(
                         currentLanguage = currentLanguage,
                         onSelect = onLanguageChange
                     )
+                    IconButton(onClick = onCreatePostClick) {
+                        Icon(Icons.Outlined.AddBox, contentDescription = strings.createPostTitle)
+                    }
                     IconButton(onClick = onOpenChat) {
                         Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = strings.messagesTitle)
                     }

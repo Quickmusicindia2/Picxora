@@ -1,20 +1,25 @@
 package com.picxora.app.ui.navigation
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.filled.SmartDisplay
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -28,11 +33,13 @@ import com.picxora.app.data.local.BackendMode
 import com.picxora.app.data.local.FirebaseConfig
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
+import com.picxora.app.ui.components.UserAvatar
 import com.picxora.app.ui.screens.*
 import com.picxora.app.viewmodel.*
 
 object Routes {
     const val FEED = "feed"
+    const val REELS = "reels"
     const val EXPLORE = "explore"
     const val CREATE = "create"
     const val MY_PROFILE = "my_profile"
@@ -71,54 +78,117 @@ fun PicxoraMainShell(
 
     val showBottomBar = currentRoute in listOf(
         Routes.FEED,
+        Routes.REELS,
+        Routes.CHAT_LIST,
         Routes.EXPLORE,
-        Routes.CREATE,
         Routes.MY_PROFILE
     )
+
+    fun navigateBottomTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        val items = listOf(
-                            Triple(Routes.FEED, strings.feedTab, Icons.Filled.Home to Icons.Outlined.Home),
-                            Triple(Routes.EXPLORE, strings.exploreTab, Icons.Filled.Search to Icons.Outlined.Search),
-                            Triple(Routes.CREATE, strings.createTab, Icons.Filled.AddBox to Icons.Outlined.AddBox),
-                            Triple(Routes.MY_PROFILE, strings.profileTab, Icons.Filled.Person to Icons.Outlined.Person)
-                        )
-                        items.forEach { (route, label, icons) ->
-                            val selected = currentRoute == route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) icons.first else icons.second,
-                                        contentDescription = label
-                                    )
-                                },
-                                label = { Text(label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .height(60.dp)
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val tabItems = listOf(
+                                Triple(Routes.FEED, strings.feedTab, Icons.Filled.Home to Icons.Outlined.Home),
+                                Triple(Routes.REELS, strings.reelsTab, Icons.Filled.SmartDisplay to Icons.Outlined.SmartDisplay),
+                                Triple(Routes.CHAT_LIST, strings.messagesTitle, Icons.Filled.ChatBubble to Icons.Outlined.ChatBubbleOutline),
+                                Triple(Routes.EXPLORE, strings.exploreTab, Icons.Filled.Search to Icons.Outlined.Search)
                             )
+
+                            tabItems.forEach { (route, label, icons) ->
+                                val selected = currentRoute == route
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { navigateBottomTab(route) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 56.dp, height = 42.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                if (selected) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surface
+                                                }
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) icons.first else icons.second,
+                                            contentDescription = label,
+                                            tint = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(25.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            val profileSelected = currentRoute == Routes.MY_PROFILE
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) { navigateBottomTab(Routes.MY_PROFILE) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 56.dp, height = 42.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (profileSelected) {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surface
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    UserAvatar(
+                                        imageUrl = resolveUrl(currentUser.avatarUrl),
+                                        fallbackName = currentUser.fullName,
+                                        size = 28.dp,
+                                        showRing = profileSelected
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -162,6 +232,30 @@ fun PicxoraMainShell(
                 )
             }
 
+            composable(Routes.REELS) {
+                val state by feedViewModel.uiState.collectAsState()
+                ReelsScreen(
+                    uiState = state,
+                    currentUserId = currentUser.id,
+                    resolveUrl = resolveUrl,
+                    onRefresh = feedViewModel::loadReels,
+                    onCreatePostClick = { navController.navigate(Routes.CREATE) },
+                    onAuthorClick = { username ->
+                        if (username == currentUser.username) {
+                            navigateBottomTab(Routes.MY_PROFILE)
+                        } else {
+                            navController.navigate(Routes.userProfile(username))
+                        }
+                    },
+                    onLikeToggle = feedViewModel::toggleLike,
+                    onBookmarkToggle = feedViewModel::toggleBookmark,
+                    onOpenComments = feedViewModel::openComments,
+                    onCloseComments = feedViewModel::closeComments,
+                    onAddComment = feedViewModel::addComment,
+                    onDeleteComment = feedViewModel::deleteComment
+                )
+            }
+
             composable(Routes.EXPLORE) {
                 val state by exploreViewModel.uiState.collectAsState()
                 ExploreScreen(
@@ -190,12 +284,14 @@ fun PicxoraMainShell(
                     onShareClick = {
                         createPostViewModel.uploadPost {
                             feedViewModel.loadFeed()
+                            feedViewModel.loadReels()
                             exploreViewModel.search()
                             navController.navigate(Routes.FEED) {
                                 popUpTo(Routes.FEED) { inclusive = true }
                             }
                         }
-                    }
+                    },
+                    onBackClick = { navController.popBackStack() }
                 )
             }
 
@@ -230,7 +326,8 @@ fun PicxoraMainShell(
                         feedViewModel.loadFeed()
                     },
                     onLogoutClick = onLogout,
-                    onRetry = { profileVm.loadProfile(currentUser.username) }
+                    onRetry = { profileVm.loadProfile(currentUser.username) },
+                    onCreatePostClick = { navController.navigate(Routes.CREATE) }
                 )
             }
 
@@ -322,7 +419,8 @@ fun PicxoraMainShell(
                     onSearchChange = chatViewModel::updateSearch,
                     onConversationClick = { partnerId ->
                         navController.navigate(Routes.chatThread(partnerId))
-                    }
+                    },
+                    showBackButton = false
                 )
             }
 
