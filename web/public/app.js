@@ -63,6 +63,11 @@ const STRINGS = {
     startChat: 'Search someone below to start a chat.',
     newChat: 'Start New Chat',
     languageLabel: 'App Language',
+    termsTitle: 'Terms of Service',
+    termsBody: 'Welcome to Picxora. By creating an account or sharing photos, stories, comments, or messages, you agree to respect community guidelines, post only content you own or have permission to share, keep your account secure, and avoid harassment or spam.',
+    privacyTitle: 'Privacy Policy',
+    privacyBody: 'Your privacy matters at Picxora. We collect only your profile details, uploaded media, and social interactions to power your feed, stories, and chat. Passwords are salted and hashed with scrypt, and we never sell your personal data.',
+    appVersion: 'App Version',
   },
   hi: {
     appName: 'पिक्सोरा',
@@ -128,6 +133,11 @@ const STRINGS = {
     startChat: 'बातचीत शुरू करने के लिए नीचे किसी को खोजें।',
     newChat: 'नई बातचीत शुरू करें',
     languageLabel: 'ऐप की भाषा',
+    termsTitle: 'सेवा की शर्तें (Terms of Service)',
+    termsBody: 'पिक्सोरा (Picxora) में आपका स्वागत है। खाता बनाने या फ़ोटो, स्टोरी, टिप्पणी या संदेश साझा करने पर आप सामुदायिक सम्मान बनाए रखने, केवल अपनी या अनुमति-प्राप्त सामग्री पोस्ट करने और स्पैम व उत्पीड़न से दूर रहने से सहमत होते हैं।',
+    privacyTitle: 'गोपनीयता नीति (Privacy Policy)',
+    privacyBody: 'पिक्सोरा में आपकी गोपनीयता सर्वोपरि है। हम केवल आपका फ़ीड, स्टोरी और चैट चलाने के लिए प्रोफ़ाइल व अपलोड की गई सामग्री सहेजते हैं। पासवर्ड scrypt से सुरक्षित रहते हैं और हम आपका निजी डेटा किसी को नहीं बेचते।',
+    appVersion: 'ऐप वर्ज़न',
   },
   hinglish: {
     appName: 'Picxora',
@@ -193,6 +203,11 @@ const STRINGS = {
     startChat: 'Chat shuru karne ke liye neeche search karein.',
     newChat: 'Naya Chat Shuru Karein',
     languageLabel: 'App Language',
+    termsTitle: 'Terms of Service',
+    termsBody: 'Picxora me aapka swagat hai. Account banane ya photos, stories, comments aur messages share karne par aap community rules follow karne, sirf apna ya permitted content post karne, aur spam/harassment se door rehne se agree karte hain.',
+    privacyTitle: 'Privacy Policy',
+    privacyBody: 'Picxora me aapki privacy sabse important hai. Hum sirf aapka feed, stories aur chat chalane ke liye profile aur uploaded media store karte hain. Passwords scrypt se hashed rehte hain aur hum aapka personal data kisi ko nahi bechte.',
+    appVersion: 'App Version',
   },
 };
 
@@ -221,6 +236,7 @@ const state = {
   previewPost: null,
   editProfileOpen: false,
   settingsOpen: false,
+  legalModal: null,
   chatConversations: [],
   chatSearch: '',
   chatUsers: [],
@@ -662,7 +678,27 @@ function renderModals() {
             </div>
           </div>
           <button class="btn btn-outline" id="openEditFromSettings">${escapeHtml(s.editProfile)}</button>
+          <button class="btn btn-outline" id="openTermsBtn">📄 ${escapeHtml(s.termsTitle)}</button>
+          <button class="btn btn-outline" id="openPrivacyBtn">🔒 ${escapeHtml(s.privacyTitle)}</button>
+          <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:4px 2px">
+            <span>${escapeHtml(s.appVersion)}</span>
+            <strong>v1.0.0 (1)</strong>
+          </div>
           <button class="btn btn-danger" id="logoutBtn">${escapeHtml(s.logout)}</button>
+        </div>
+      </div>
+    `;
+  }
+  if (state.legalModal) {
+    return `
+      <div class="modal-backdrop" id="modalBackdrop">
+        <div class="modal-sheet">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>${escapeHtml(state.legalModal.title)}</strong>
+            <button class="icon-btn" id="closeModalBtn">✕</button>
+          </div>
+          <p style="font-size:14px;line-height:1.55;color:var(--text)">${escapeHtml(state.legalModal.body)}</p>
+          <button class="btn btn-primary" id="closeLegalBtn">${escapeHtml(s.cancel)}</button>
         </div>
       </div>
     `;
@@ -1170,6 +1206,23 @@ function bindEvents() {
     state.editProfileOpen = true;
     render();
   });
+  document.getElementById('openTermsBtn')?.addEventListener('click', () => {
+    const s = t();
+    state.settingsOpen = false;
+    state.legalModal = { title: s.termsTitle, body: s.termsBody };
+    render();
+  });
+  document.getElementById('openPrivacyBtn')?.addEventListener('click', () => {
+    const s = t();
+    state.settingsOpen = false;
+    state.legalModal = { title: s.privacyTitle, body: s.privacyBody };
+    render();
+  });
+  document.getElementById('closeLegalBtn')?.addEventListener('click', () => {
+    state.legalModal = null;
+    state.settingsOpen = true;
+    render();
+  });
   document.querySelectorAll('[data-set-lang]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.lang = btn.dataset.setLang;
@@ -1292,6 +1345,7 @@ function bindEvents() {
     state.previewPost = null;
     state.editProfileOpen = false;
     state.settingsOpen = false;
+    state.legalModal = null;
     state.storyDraftFile = null;
     state.storyDraftUrl = '';
     render();

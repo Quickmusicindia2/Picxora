@@ -81,7 +81,14 @@ data class AppStrings(
     val typeMessageHint: String,
     val noConversations: String,
     val startChatHint: String,
-    val newChatTitle: String
+    val newChatTitle: String,
+    val aboutSection: String,
+    val termsOfServiceTitle: String,
+    val termsOfServiceContent: String,
+    val privacyPolicyTitle: String,
+    val privacyPolicyContent: String,
+    val appVersionLabel: String,
+    val closeBtn: String
 )
 
 private val EnglishStrings = AppStrings(
@@ -159,7 +166,14 @@ private val EnglishStrings = AppStrings(
     typeMessageHint = "Message...",
     noConversations = "No messages yet",
     startChatHint = "Search someone below to start a chat.",
-    newChatTitle = "Start New Chat"
+    newChatTitle = "Start New Chat",
+    aboutSection = "About & Legal",
+    termsOfServiceTitle = "Terms of Service",
+    termsOfServiceContent = "Welcome to Picxora. By creating an account or sharing photos, stories, comments, or messages, you agree to:\n\n1. Community Respect: Share only content you own or have permission to post. Harassment, hate speech, spam, and unlawful content are strictly prohibited.\n\n2. Account Responsibility: Keep your login credentials secure. You are responsible for activity under your account.\n\n3. Content Ownership & Deletion: You retain ownership of your photos and posts. You may delete your posts, stories, or comments at any time.\n\n4. Service Updates: We may update features and these terms to improve app safety and reliability.",
+    privacyPolicyTitle = "Privacy Policy",
+    privacyPolicyContent = "Your privacy matters at Picxora.\n\n1. Data We Collect: Account profile details (username, full name, email, bio, language preference), uploaded photos/stories, likes, comments, and direct messages.\n\n2. How We Use Data: Strictly to power your feed, stories, social connections, chat, and localized experience.\n\n3. Data Storage & Security: Passwords are salted and hashed with scrypt, and sessions use signed JWT tokens. We do not sell your personal data to third parties.\n\n4. Your Control: You can edit your profile, change your language preference, or delete your posts and stories anytime.",
+    appVersionLabel = "App Version",
+    closeBtn = "Close"
 )
 
 private val HindiStrings = AppStrings(
@@ -237,7 +251,14 @@ private val HindiStrings = AppStrings(
     typeMessageHint = "संदेश लिखें...",
     noConversations = "अभी कोई बातचीत नहीं",
     startChatHint = "बातचीत शुरू करने के लिए नीचे किसी को खोजें।",
-    newChatTitle = "नई बातचीत शुरू करें"
+    newChatTitle = "नई बातचीत शुरू करें",
+    aboutSection = "ऐप जानकारी और नियम",
+    termsOfServiceTitle = "सेवा की शर्तें (Terms of Service)",
+    termsOfServiceContent = "पिक्सोरा (Picxora) में आपका स्वागत है। खाता बनाने या फ़ोटो, स्टोरी, टिप्पणी या संदेश साझा करने पर आप इन शर्तों से सहमत होते हैं:\n\n1. सामुदायिक सम्मान: केवल वही सामग्री साझा करें जिसके अधिकार आपके पास हों। उत्पीड़न, नफ़रत, स्पैम या गैर-कानूनी सामग्री सख्त वर्जित है।\n\n2. अकाउंट सुरक्षा: अपना पासवर्ड सुरक्षित रखें। आपके अकाउंट से होने वाली गतिविधियों की जिम्मेदारी आपकी होगी।\n\n3. सामग्री पर अधिकार: आपकी फ़ोटो और पोस्ट पर आपका अधिकार बना रहता है। आप अपनी पोस्ट, स्टोरी या टिप्पणी कभी भी हटा सकते हैं।\n\n4. सेवा अपडेट: ऐप की सुरक्षा और गुणवत्ता बढ़ाने के लिए समय-समय पर सुविधाएँ और शर्तें अपडेट की जा सकती हैं।",
+    privacyPolicyTitle = "गोपनीयता नीति (Privacy Policy)",
+    privacyPolicyContent = "पिक्सोरा में आपकी गोपनीयता सर्वोपरि है।\n\n1. हम कौन-सा डेटा लेते हैं: आपका प्रोफ़ाइल विवरण (यूज़रनेम, पूरा नाम, ईमेल, बायो, भाषा), अपलोड की गई फ़ोटो/स्टोरी, लाइक्स, टिप्पणियाँ और डायरेक्ट संदेश।\n\n2. डेटा का उपयोग: केवल आपका फ़ीड, स्टोरी, फ़ॉलोअर नेटवर्क, चैट और भाषा अनुभव चलाने के लिए।\n\n3. सुरक्षा: पासवर्ड को scrypt के साथ हैश किया जाता है और सेशन JWT टोकन से सुरक्षित रहते हैं। हम आपका निजी डेटा किसी तीसरे पक्ष को नहीं बेचते।\n\n4. आपका नियंत्रण: आप अपनी प्रोफ़ाइल बदल सकते हैं और अपनी पोस्ट व स्टोरी कभी भी हटा सकते हैं।",
+    appVersionLabel = "ऐप वर्ज़न",
+    closeBtn = "बंद करें"
 )
 
 private val HinglishStrings = AppStrings(
@@ -315,7 +336,14 @@ private val HinglishStrings = AppStrings(
     typeMessageHint = "Message likhein...",
     noConversations = "Abhi koi chat nahi hai",
     startChatHint = "Chat shuru karne ke liye neeche search karein.",
-    newChatTitle = "Naya Chat Shuru Karein"
+    newChatTitle = "Naya Chat Shuru Karein",
+    aboutSection = "About & Legal",
+    termsOfServiceTitle = "Terms of Service",
+    termsOfServiceContent = "Picxora me aapka swagat hai. Account banane ya photos, stories, comments aur messages share karne par aap in rules se agree karte hain:\n\n1. Community Respect: Sirf wahi content post karein jo aapka apna ho ya jiski permission aapke paas ho. Harassment, hate speech, spam aur illegal content allowed nahi hai.\n\n2. Account Safety: Apna password secure rakhein. Aapke account ki activity ki responsibility aapki hogi.\n\n3. Content Ownership: Aapki photos aur posts aapki hi rehti hain. Aap jab chahein apni post, story ya comment delete kar sakte hain.\n\n4. Service Updates: App ko behtar aur safe rakhne ke liye features aur terms update ho sakte hain.",
+    privacyPolicyTitle = "Privacy Policy",
+    privacyPolicyContent = "Picxora me aapki privacy sabse important hai.\n\n1. Data Collection: Profile details (username, poora naam, email, bio, language), uploaded photos/stories, likes, comments aur direct messages.\n\n2. Data Use: Sirf aapka feed, stories, followers, chat aur regional language experience chalane ke liye.\n\n3. Security: Passwords scrypt se salted & hashed hote hain aur sessions JWT token se protected rehte hain. Hum aapka personal data kisi ko nahi bechte.\n\n4. Aapka Control: Aap kabhi bhi profile edit kar sakte hain aur apni posts ya stories delete kar sakte hain.",
+    appVersionLabel = "App Version",
+    closeBtn = "Band Karein"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
