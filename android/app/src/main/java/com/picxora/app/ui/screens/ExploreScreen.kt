@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -89,9 +90,16 @@ fun ExploreScreen(
                 }
             },
             singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         )
 
         if (uiState.isLoading && uiState.posts.isEmpty()) {
@@ -102,8 +110,8 @@ fun ExploreScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+                verticalArrangement = Arrangement.spacedBy(1.5.dp)
             ) {
                 if (uiState.users.isNotEmpty()) {
                     item(span = { GridItemSpan(3) }) {
@@ -112,16 +120,20 @@ fun ExploreScreen(
                                 text = strings.peopleTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(uiState.users, key = { it.id }) { person ->
                                     ElevatedCard(
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.elevatedCardColors(
+                                            containerColor = MaterialTheme.colorScheme.surface
+                                        ),
                                         modifier = Modifier
-                                            .width(142.dp)
+                                            .width(148.dp)
                                             .clickable { onUserClick(person.username) }
                                     ) {
                                         Column(
@@ -133,10 +145,10 @@ fun ExploreScreen(
                                             UserAvatar(
                                                 imageUrl = resolveUrl(person.avatarUrl),
                                                 fallbackName = person.fullName,
-                                                size = 52.dp,
+                                                size = 54.dp,
                                                 showRing = true
                                             )
-                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Spacer(modifier = Modifier.height(8.dp))
                                             Text(
                                                 text = person.username,
                                                 style = MaterialTheme.typography.labelLarge,
@@ -152,9 +164,10 @@ fun ExploreScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             if (person.id != currentUserId) {
-                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Spacer(modifier = Modifier.height(10.dp))
                                                 Button(
                                                     onClick = { onToggleFollow(person) },
+                                                    shape = RoundedCornerShape(20.dp),
                                                     contentPadding = PaddingValues(
                                                         horizontal = 12.dp,
                                                         vertical = 4.dp
@@ -164,7 +177,9 @@ fun ExploreScreen(
                                                     } else {
                                                         ButtonDefaults.buttonColors()
                                                     },
-                                                    modifier = Modifier.fillMaxWidth()
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(34.dp)
                                                 ) {
                                                     Text(
                                                         text = if (person.isFollowing) strings.following else strings.follow,

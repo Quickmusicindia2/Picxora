@@ -86,6 +86,36 @@ class FirebasePicxoraRepository(
     private fun stringList(doc: DocumentSnapshot, field: String): List<String> =
         (doc.get(field) as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
 
+    private suspend fun ensureOwnUserDoc(
+        uid: String,
+        username: String,
+        fullName: String,
+        email: String,
+        preferredLang: String = "en"
+    ): DocumentSnapshot {
+        val docRef = db().collection("users").document(uid)
+        val existing = docRef.get().await()
+        if (existing.exists()) return existing
+
+        val cleanUsername = username.trim().lowercase()
+            .replace(Regex("[^a-z0-9_.]"), "")
+            .ifBlank { "user_${uid.take(6).lowercase()}" }
+        val cleanName = fullName.trim().ifBlank { cleanUsername }
+        val data = hashMapOf(
+            "username" to cleanUsername,
+            "fullName" to cleanName,
+            "email" to email.trim().lowercase(),
+            "bio" to "",
+            "avatarUrl" to "",
+            "preferredLang" to preferredLang,
+            "createdAt" to nowIso(),
+            "followers" to emptyList<String>(),
+            "following" to emptyList<String>()
+        )
+        docRef.set(data).await()
+        return docRef.get().await()
+    }
+
     private fun docToUser(
         doc: DocumentSnapshot,
         myUid: String,
@@ -151,18 +181,14 @@ class FirebasePicxoraRepository(
 
             val result = auth().signInWithEmailAndPassword(email, password).await()
             val fbUser = result.user ?: throw IllegalStateException("Login failed")
-            val doc = db().collection("users").document(fbUser.uid).get().await()
-            val user = if (doc.exists()) {
-                docToUser(doc, fbUser.uid)
-            } else {
-                UserDto(
-                    id = fbUser.uid,
-                    username = email.substringBefore("@"),
-                    fullName = fbUser.displayName ?: email.substringBefore("@"),
-                    email = email,
-                    isOwnProfile = true
-                )
-            }
+            val doc = ensureOwnUserDoc(
+                uid = fbUser.uid,
+                username = email.substringBefore("@"),
+                fullName = fbUser.displayName ?: email.substringBefore("@"),
+                email = email,
+                preferredLang = sessionManager.language.value.code
+            )
+            val user = docToUser(doc, fbUser.uid)
             AuthResponse(token = fbUser.uid, user = user)
         }
 
@@ -562,8 +588,22 @@ class FirebasePicxoraRepository(
             .limit(1)
             .get()
             .await()
-        val userDoc = snap.documents.firstOrNull()
-            ?: throw IllegalStateException("User not found")
+
+        val userDoc = snap.documents.firstOrNull() ?: run {
+            val sessionUser = sessionManager.currentUser.value
+            val fbUser = auth().currentUser
+            if (sessionUser != null && sessionUser.username.lowercase() == clean) {
+                ensureOwnUserDoc(
+                    uid = myUid,
+                    username = sessionUser.username,
+                    fullName = sessionUser.fullName,
+                    email = fbUser?.email ?: sessionUser.email,
+                    preferredLang = sessionManager.language.value.code
+                )
+            } else {
+                throw IllegalStateException("User not found")
+            }
+        }
 
         val postDocs = db().collection("posts")
             .whereEqualTo("authorId", userDoc.id)

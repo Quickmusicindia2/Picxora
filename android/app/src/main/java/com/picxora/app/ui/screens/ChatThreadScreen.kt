@@ -16,11 +16,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.i18n.formatRelativeTime
 import com.picxora.app.ui.components.UserAvatar
+import com.picxora.app.ui.theme.PicxoraBrandGradient
 import com.picxora.app.viewmodel.ChatThreadUiState
 import kotlinx.coroutines.delay
 
@@ -90,12 +92,17 @@ fun ChatThreadScreen(
                     Text(strings.messagesTitle, fontWeight = FontWeight.Bold)
                 }
             },
+            windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background
+            ),
             navigationIcon = {
                 IconButton(onClick = onBackClick) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
             }
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (uiState.isLoading && uiState.messages.isEmpty()) {
@@ -126,9 +133,9 @@ fun ChatThreadScreen(
                                     )
                                     .background(
                                         if (isMine) {
-                                            MaterialTheme.colorScheme.primary
+                                            PicxoraBrandGradient
                                         } else {
-                                            MaterialTheme.colorScheme.surfaceVariant
+                                            SolidColor(MaterialTheme.colorScheme.surfaceVariant)
                                         }
                                     )
                                     .padding(horizontal = 14.dp, vertical = 9.dp)
@@ -154,7 +161,7 @@ fun ChatThreadScreen(
             }
         }
 
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -167,6 +174,13 @@ fun ChatThreadScreen(
                 onValueChange = { draft = it },
                 placeholder = { Text(strings.typeMessageHint) },
                 singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                ),
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))

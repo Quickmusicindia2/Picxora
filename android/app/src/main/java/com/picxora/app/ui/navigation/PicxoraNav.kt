@@ -1,6 +1,8 @@
 package com.picxora.app.ui.navigation
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Home
@@ -77,34 +79,47 @@ fun PicxoraMainShell(
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
-                    val items = listOf(
-                        Triple(Routes.FEED, strings.feedTab, Icons.Filled.Home to Icons.Outlined.Home),
-                        Triple(Routes.EXPLORE, strings.exploreTab, Icons.Filled.Search to Icons.Outlined.Search),
-                        Triple(Routes.CREATE, strings.createTab, Icons.Filled.AddBox to Icons.Outlined.AddBox),
-                        Triple(Routes.MY_PROFILE, strings.profileTab, Icons.Filled.Person to Icons.Outlined.Person)
-                    )
-                    items.forEach { (route, label, icons) ->
-                        val selected = currentRoute == route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) icons.first else icons.second,
-                                    contentDescription = label
-                                )
-                            },
-                            label = { Text(label) }
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        val items = listOf(
+                            Triple(Routes.FEED, strings.feedTab, Icons.Filled.Home to Icons.Outlined.Home),
+                            Triple(Routes.EXPLORE, strings.exploreTab, Icons.Filled.Search to Icons.Outlined.Search),
+                            Triple(Routes.CREATE, strings.createTab, Icons.Filled.AddBox to Icons.Outlined.AddBox),
+                            Triple(Routes.MY_PROFILE, strings.profileTab, Icons.Filled.Person to Icons.Outlined.Person)
                         )
+                        items.forEach { (route, label, icons) ->
+                            val selected = currentRoute == route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) icons.first else icons.second,
+                                        contentDescription = label
+                                    )
+                                },
+                                label = { Text(label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -123,6 +138,7 @@ fun PicxoraMainShell(
                     currentLanguage = currentLanguage,
                     resolveUrl = resolveUrl,
                     onLanguageChange = onLanguageChange,
+                    onCreatePostClick = { navController.navigate(Routes.CREATE) },
                     onScopeChange = feedViewModel::setScope,
                     onRefresh = feedViewModel::loadFeed,
                     onOpenChat = { navController.navigate(Routes.CHAT_LIST) },

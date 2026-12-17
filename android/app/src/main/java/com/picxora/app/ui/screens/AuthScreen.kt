@@ -1,6 +1,8 @@
 package com.picxora.app.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +31,7 @@ import com.picxora.app.data.local.FirebaseConfig
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.BackendSettingsDialog
 import com.picxora.app.ui.components.LanguageSelectorChip
+import com.picxora.app.ui.components.PicxoraGradientButton
 import com.picxora.app.ui.theme.PicxoraBrandGradient
 import com.picxora.app.viewmodel.AuthUiState
 
@@ -121,32 +124,61 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            TabRow(selectedTabIndex = if (isRegisterMode) 1 else 0) {
-                Tab(
-                    selected = !isRegisterMode,
-                    onClick = {
-                        isRegisterMode = false
-                        onClearError()
-                    },
-                    text = { Text(strings.login) }
-                )
-                Tab(
-                    selected = isRegisterMode,
-                    onClick = {
-                        isRegisterMode = true
-                        onClearError()
-                    },
-                    text = { Text(strings.register) }
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(4.dp)
+            ) {
+                val activeBg = MaterialTheme.colorScheme.surface
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (!isRegisterMode) activeBg else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable {
+                            isRegisterMode = false
+                            onClearError()
+                        }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = strings.login,
+                        fontWeight = if (!isRegisterMode) FontWeight.Bold else FontWeight.Medium,
+                        color = if (!isRegisterMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isRegisterMode) activeBg else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable {
+                            isRegisterMode = true
+                            onClearError()
+                        }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = strings.register,
+                        fontWeight = if (isRegisterMode) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isRegisterMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
+            val fieldShape = RoundedCornerShape(14.dp)
             if (isRegisterMode) {
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
                     label = { Text(strings.username) },
+                    shape = fieldShape,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -155,6 +187,7 @@ fun AuthScreen(
                     value = fullName,
                     onValueChange = { fullName = it },
                     label = { Text(strings.fullName) },
+                    shape = fieldShape,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -163,6 +196,7 @@ fun AuthScreen(
                     value = email,
                     onValueChange = { email = it },
                     label = { Text(strings.email) },
+                    shape = fieldShape,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -171,6 +205,7 @@ fun AuthScreen(
                     value = identifier,
                     onValueChange = { identifier = it },
                     label = { Text(strings.usernameOrEmail) },
+                    shape = fieldShape,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -182,6 +217,7 @@ fun AuthScreen(
                 value = password,
                 onValueChange = { password = it },
                 label = { Text(strings.password) },
+                shape = fieldShape,
                 singleLine = true,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
@@ -197,16 +233,24 @@ fun AuthScreen(
 
             if (uiState.error != null) {
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = uiState.error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Surface(
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = uiState.error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            Button(
+            PicxoraGradientButton(
+                text = if (isRegisterMode) strings.register else strings.login,
                 onClick = {
                     if (isRegisterMode) {
                         onRegister(username, fullName, email, password)
@@ -214,21 +258,9 @@ fun AuthScreen(
                         onLogin(identifier, password)
                     }
                 },
-                enabled = !uiState.isLoading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                if (uiState.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text(if (isRegisterMode) strings.register else strings.login)
-                }
-            }
+                isLoading = uiState.isLoading,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             if (backendMode == BackendMode.FIREBASE && !isFirebaseReady) {
                 Spacer(modifier = Modifier.height(12.dp))

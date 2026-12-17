@@ -8,11 +8,14 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +29,7 @@ import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.model.PostDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.LanguageSelectorChip
+import com.picxora.app.ui.components.PicxoraGradientButton
 import com.picxora.app.ui.components.UserAvatar
 import com.picxora.app.viewmodel.ProfileUiState
 
@@ -161,6 +165,10 @@ fun ProfileScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background
+            ),
             title = {
                 Text(
                     text = user?.username ?: strings.profileTab,
@@ -175,7 +183,7 @@ fun ProfileScreen(
                 }
             },
             actions = {
-                if (user?.isOwnProfile == true) {
+                if (!showBackButton || user?.isOwnProfile == true) {
                     LanguageSelectorChip(
                         currentLanguage = currentLanguage,
                         onSelect = onLanguageChange
@@ -275,12 +283,14 @@ fun ProfileScreen(
                                 ) {
                                     OutlinedButton(
                                         onClick = onEditProfileClick,
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(strings.editProfile)
                                     }
                                     OutlinedButton(
                                         onClick = onSettingsClick,
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(
@@ -297,37 +307,59 @@ fun ProfileScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Button(
-                                        onClick = onToggleFollow,
-                                        colors = if (user.isFollowing) {
-                                            ButtonDefaults.outlinedButtonColors()
-                                        } else {
-                                            ButtonDefaults.buttonColors()
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(if (user.isFollowing) strings.following else strings.follow)
+                                    if (user.isFollowing) {
+                                        OutlinedButton(
+                                            onClick = onToggleFollow,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(strings.following)
+                                        }
+                                    } else {
+                                        PicxoraGradientButton(
+                                            text = strings.follow,
+                                            onClick = onToggleFollow,
+                                            modifier = Modifier.weight(1f)
+                                        )
                                     }
                                     OutlinedButton(
                                         onClick = { onMessageUserClick(user.id) },
-                                        modifier = Modifier.weight(1f)
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
                                     ) {
                                         Text(strings.messageBtn)
                                     }
                                 }
                             }
 
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                             if (user.isOwnProfile) {
-                                TabRow(selectedTabIndex = selectedTab) {
+                                TabRow(
+                                    selectedTabIndex = selectedTab,
+                                    containerColor = MaterialTheme.colorScheme.background
+                                ) {
                                     Tab(
                                         selected = selectedTab == 0,
                                         onClick = { selectedTab = 0 },
+                                        icon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.GridOn,
+                                                contentDescription = strings.posts
+                                            )
+                                        },
                                         text = { Text(strings.posts) }
                                     )
                                     Tab(
                                         selected = selectedTab == 1,
                                         onClick = { selectedTab = 1 },
+                                        icon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.BookmarkBorder,
+                                                contentDescription = strings.savedTab
+                                            )
+                                        },
                                         text = { Text(strings.savedTab) }
                                     )
                                 }

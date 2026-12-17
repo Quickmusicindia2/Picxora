@@ -3,6 +3,7 @@ package com.picxora.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.picxora.app.i18n.LocalStrings
+import com.picxora.app.ui.components.PicxoraGradientButton
 import com.picxora.app.viewmodel.CreatePostUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,8 +43,13 @@ fun CreatePostScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(strings.createPostTitle, fontWeight = FontWeight.Bold) }
+            title = { Text(strings.createPostTitle, fontWeight = FontWeight.Bold) },
+            windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background
+            )
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
         Column(
             modifier = Modifier
@@ -55,11 +62,12 @@ fun CreatePostScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
                     .border(
                         width = 1.dp,
-                        color = MaterialTheme.colorScheme.outline,
-                        shape = RoundedCornerShape(14.dp)
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(16.dp)
                     )
                     .clickable {
                         picker.launch(
@@ -87,7 +95,8 @@ fun CreatePostScreen(
                         Text(
                             text = strings.pickPhoto,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -100,6 +109,7 @@ fun CreatePostScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(strings.changeSelectedPhoto)
@@ -112,6 +122,7 @@ fun CreatePostScreen(
                 label = { Text(strings.captionHint) },
                 minLines = 3,
                 maxLines = 6,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -120,36 +131,32 @@ fun CreatePostScreen(
                 onValueChange = onLocationChange,
                 label = { Text(strings.locationHint) },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
             if (uiState.error != null) {
-                Text(
-                    text = uiState.error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            Button(
-                onClick = onShareClick,
-                enabled = uiState.selectedUri != null && !uiState.isUploading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                if (uiState.isUploading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
+                Surface(
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = uiState.error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(strings.uploading)
-                } else {
-                    Text(strings.sharePost)
                 }
             }
+
+            PicxoraGradientButton(
+                text = if (uiState.isUploading) strings.uploading else strings.sharePost,
+                onClick = onShareClick,
+                enabled = uiState.selectedUri != null && !uiState.isUploading,
+                isLoading = uiState.isUploading,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.picxora.app.data.local.AppLanguage
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
+import com.picxora.app.ui.components.PicxoraGradientButton
 import com.picxora.app.ui.components.UserAvatar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,12 +48,17 @@ fun EditProfileScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(strings.editProfile, fontWeight = FontWeight.Bold) },
+            windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background
+            ),
             navigationIcon = {
                 IconButton(onClick = onBackClick) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
             }
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
         Column(
             modifier = Modifier
@@ -64,14 +71,14 @@ fun EditProfileScreen(
             UserAvatar(
                 imageUrl = selectedAvatarUri?.toString() ?: resolveUrl(user.avatarUrl),
                 fallbackName = fullName,
-                size = 92.dp,
+                size = 96.dp,
                 showRing = true
             )
 
             TextButton(onClick = {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }) {
-                Text(strings.changePhoto)
+                Text(strings.changePhoto, fontWeight = FontWeight.SemiBold)
             }
 
             OutlinedTextField(
@@ -79,6 +86,7 @@ fun EditProfileScreen(
                 onValueChange = { fullName = it },
                 label = { Text(strings.fullName) },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -88,6 +96,7 @@ fun EditProfileScreen(
                 label = { Text(strings.bioLabel) },
                 minLines = 3,
                 maxLines = 5,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -110,32 +119,29 @@ fun EditProfileScreen(
             }
 
             if (error != null) {
-                Text(
-                    text = error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Surface(
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
             }
 
             Spacer(Modifier.height(6.dp))
 
-            Button(
+            PicxoraGradientButton(
+                text = strings.save,
                 onClick = { onSaveClick(fullName, bio, selectedLang, selectedAvatarUri) },
                 enabled = !isSaving && fullName.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text(strings.save)
-                }
-            }
+                isLoading = isSaving,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

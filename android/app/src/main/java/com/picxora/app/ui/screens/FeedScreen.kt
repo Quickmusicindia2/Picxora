@@ -5,13 +5,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +37,7 @@ import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.CommentsBottomSheet
 import com.picxora.app.ui.components.LanguageSelectorChip
+import com.picxora.app.ui.components.PicxoraGradientButton
 import com.picxora.app.ui.components.PostCard
 import com.picxora.app.ui.components.StoryBar
 import com.picxora.app.ui.components.StoryViewerDialog
@@ -50,6 +55,7 @@ fun FeedScreen(
     onScopeChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onOpenChat: () -> Unit,
+    onCreatePostClick: () -> Unit,
     onUploadStory: (Uri, String, () -> Unit) -> Unit,
     onMarkStoryViewed: (String) -> Unit,
     onDeleteStory: (String) -> Unit,
@@ -156,6 +162,10 @@ fun FeedScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
+            windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background
+            ),
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -166,14 +176,14 @@ fun FeedScreen(
                         contentDescription = strings.appName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
                     )
                     Text(
                         text = strings.appName,
                         style = TextStyle(
                             brush = PicxoraBrandGradient,
-                            fontSize = 23.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                     )
@@ -207,25 +217,42 @@ fun FeedScreen(
             },
             onStoryGroupClick = { group -> activeStoryGroup = group }
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FilterChip(
-                selected = uiState.scope == "following",
-                onClick = { onScopeChange("following") },
-                label = { Text(strings.followingFeed) }
-            )
-            FilterChip(
-                selected = uiState.scope == "discover",
-                onClick = { onScopeChange("discover") },
-                label = { Text(strings.discoverFeed) }
-            )
+            listOf(
+                "following" to strings.followingFeed,
+                "discover" to strings.discoverFeed
+            ).forEach { (scopeKey, label) ->
+                val selected = uiState.scope == scopeKey
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        .clickable { onScopeChange(scopeKey) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
         Box(modifier = Modifier.fillMaxSize()) {
             when {
@@ -241,32 +268,74 @@ fun FeedScreen(
                     ) {
                         Text(uiState.error, textAlign = TextAlign.Center)
                         Spacer(modifier = Modifier.height(12.dp))
-                        Button(onClick = onRefresh) { Text(strings.retry) }
+                        PicxoraGradientButton(
+                            text = strings.retry,
+                            onClick = onRefresh,
+                            modifier = Modifier.width(160.dp)
+                        )
                     }
                 }
                 uiState.posts.isEmpty() -> {
-                    Column(
+                    ElevatedCard(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(horizontal = 24.dp)
+                            .fillMaxWidth()
                     ) {
-                        Text(
-                            text = strings.emptyFeedTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = strings.emptyFeedSubtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        if (uiState.scope != "discover") {
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Button(onClick = { onScopeChange("discover") }) {
-                                Text(strings.switchToDiscover)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoCamera,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = strings.emptyFeedTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = strings.emptyFeedSubtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+                            if (uiState.scope != "discover") {
+                                PicxoraGradientButton(
+                                    text = strings.switchToDiscover,
+                                    onClick = { onScopeChange("discover") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+                            OutlinedButton(
+                                onClick = onCreatePostClick,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp)
+                            ) {
+                                Text(strings.createPostTitle, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
