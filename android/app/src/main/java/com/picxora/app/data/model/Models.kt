@@ -1,0 +1,135 @@
+package com.picxora.app.data.model
+
+data class UserDto(
+    val id: Long,
+    val username: String,
+    val fullName: String,
+    val email: String = "",
+    val bio: String = "",
+    val avatarUrl: String = "",
+    val preferredLang: String = "en",
+    val createdAt: String = "",
+    val postsCount: Int = 0,
+    val followersCount: Int = 0,
+    val followingCount: Int = 0,
+    val isFollowing: Boolean = false,
+    val isOwnProfile: Boolean = false
+)
+
+data class AuthorDto(
+    val id: Long,
+    val username: String,
+    val fullName: String,
+    val avatarUrl: String = ""
+)
+
+data class PostDto(
+    val id: Long,
+    val imageUrl: String,
+    val caption: String,
+    val location: String,
+    val createdAt: String,
+    val likesCount: Int,
+    val commentsCount: Int,
+    val isLiked: Boolean,
+    val isBookmarked: Boolean,
+    val author: AuthorDto
+)
+
+data class CommentDto(
+    val id: Long,
+    val postId: Long,
+    val body: String,
+    val createdAt: String,
+    val author: AuthorDto
+)
+
+data class UserSummaryDto(
+    val id: Long,
+    val username: String,
+    val fullName: String,
+    val bio: String = "",
+    val avatarUrl: String = "",
+    val isFollowing: Boolean = false
+)
+
+data class AuthResponse(
+    val token: String,
+    val user: UserDto
+)
+
+data class MeResponse(
+    val user: UserDto
+)
+
+data class FeedResponse(
+    val posts: List<PostDto>,
+    val hasMore: Boolean = false
+)
+
+data class PostSingleResponse(
+    val post: PostDto
+)
+
+data class LikeResponse(
+    val liked: Boolean,
+    val likesCount: Int
+)
+
+data class BookmarkResponse(
+    val bookmarked: Boolean
+)
+
+data class CommentsResponse(
+    val comments: List<CommentDto>
+)
+
+data class CommentSingleResponse(
+    val comment: CommentDto
+)
+
+data class ProfileResponse(
+    val user: UserDto,
+    val posts: List<PostDto>
+)
+
+data class UsersListResponse(
+    val users: List<UserSummaryDto>
+)
+
+data class FollowResponse(
+    val following: Boolean,
+    val followersCount: Int
+)
+
+data class DeleteResponse(
+    val deleted: Boolean
+)
+
+data class RegisterRequest(
+    val username: String,
+    val fullName: String,
+    val email: String,
+    val password: String,
+    val preferredLang: String
+)
+
+data class LoginRequest(
+    val identifier: String,
+    val password: String
+)
+
+data class CreateCommentRequest(
+    val body: String
+)
+
+data class UpdatePostRequest(
+    val caption: String,
+    val location: String
+)
+
+data class UpdateProfileRequest(
+    val fullName: String,
+    val bio: String,
+    val preferredLang: String
+)

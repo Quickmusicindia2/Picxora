@@ -1,0 +1,20 @@
+# Dependencies & runtime data
+node_modules/
+backend/data/
+backend/uploads/
+
+# Android / Gradle build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# OS / Editor
+.DS_Store
+*.log

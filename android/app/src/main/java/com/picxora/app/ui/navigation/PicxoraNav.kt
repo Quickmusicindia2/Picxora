@@ -1,0 +1,259 @@
+package com.picxora.app.ui.navigation
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.picxora.app.data.local.AppLanguage
+import com.picxora.app.data.model.UserDto
+import com.picxora.app.i18n.LocalStrings
+import com.picxora.app.ui.screens.*
+import com.picxora.app.viewmodel.*
+
+object Routes {
+    const val FEED = "feed"
+    const val EXPLORE = "explore"
+    const val CREATE = "create"
+    const val MY_PROFILE = "my_profile"
+    const val USER_PROFILE = "user_profile/{username}"
+    const val EDIT_PROFILE = "edit_profile"
+
+    fun userProfile(username: String) = "user_profile/$username"
+}
+
+@Composable
+fun PicxoraMainShell(
+    currentUser: UserDto,
+    currentLanguage: AppLanguage,
+    resolveUrl: (String) -> String,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onLogout: () -> Unit
+) {
+    val strings = LocalStrings.current
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    val feedViewModel: FeedViewModel = viewModel()
+    val exploreViewModel: ExploreViewModel = viewModel()
+    val createPostViewModel: CreatePostViewModel = viewModel()
+
+    val showBottomBar = currentRoute in listOf(
+        Routes.FEED,
+        Routes.EXPLORE,
+        Routes.CREATE,
+        Routes.MY_PROFILE
+    )
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    val items = listOf(
+                        Triple(Routes.FEED, strings.feedTab, Icons.Filled.Home to Icons.Outlined.Home),
+                        Triple(Routes.EXPLORE, strings.exploreTab, Icons.Filled.Search to Icons.Outlined.Search),
+                        Triple(Routes.CREATE, strings.createTab, Icons.Filled.AddBox to Icons.Outlined.AddBox),
+                        Triple(Routes.MY_PROFILE, strings.profileTab, Icons.Filled.Person to Icons.Outlined.Person)
+                    )
+                    items.forEach { (route, label, icons) ->
+                        val selected = currentRoute == route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) icons.first else icons.second,
+                                    contentDescription = label
+                                )
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = Routes.FEED,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(Routes.FEED) {
+                val state by feedViewModel.uiState.collectAsState()
+                FeedScreen(
+                    uiState = state,
+                    currentUserId = currentUser.id,
+                    currentLanguage = currentLanguage,
+                    resolveUrl = resolveUrl,
+                    onLanguageChange = onLanguageChange,
+                    onScopeChange = feedViewModel::setScope,
+                    onRefresh = feedViewModel::loadFeed,
+                    onAuthorClick = { username ->
+                        if (username == currentUser.username) {
+                            navController.navigate(Routes.MY_PROFILE)
+                        } else {
+                            navController.navigate(Routes.userProfile(username))
+                        }
+                    },
+                    onLikeToggle = feedViewModel::toggleLike,
+                    onBookmarkToggle = feedViewModel::toggleBookmark,
+                    onDeletePost = feedViewModel::deletePost,
+                    onOpenComments = feedViewModel::openComments,
+                    onCloseComments = feedViewModel::closeComments,
+                    onAddComment = feedViewModel::addComment,
+                    onDeleteComment = feedViewModel::deleteComment
+                )
+            }
+
+            composable(Routes.EXPLORE) {
+                val state by exploreViewModel.uiState.collectAsState()
+                ExploreScreen(
+                    uiState = state,
+                    currentUserId = currentUser.id,
+                    resolveUrl = resolveUrl,
+                    onQueryChange = exploreViewModel::updateQuery,
+                    onUserClick = { username ->
+                        if (username == currentUser.username) {
+                            navController.navigate(Routes.MY_PROFILE)
+                        } else {
+                            navController.navigate(Routes.userProfile(username))
+                        }
+                    },
+                    onToggleFollow = exploreViewModel::toggleFollow
+                )
+            }
+
+            composable(Routes.CREATE) {
+                val state by createPostViewModel.uiState.collectAsState()
+                CreatePostScreen(
+                    uiState = state,
+                    onImageSelected = createPostViewModel::setImage,
+                    onCaptionChange = createPostViewModel::setCaption,
+                    onLocationChange = createPostViewModel::setLocation,
+                    onShareClick = {
+                        createPostViewModel.uploadPost {
+                            feedViewModel.loadFeed()
+                            exploreViewModel.search()
+                            navController.navigate(Routes.FEED) {
+                                popUpTo(Routes.FEED) { inclusive = true }
+                            }
+                        }
+                    }
+                )
+            }
+
+            composable(Routes.MY_PROFILE) {
+                val profileVm: ProfileViewModel = viewModel()
+                val state by profileVm.uiState.collectAsState()
+                LaunchedEffect(currentUser.username) {
+                    profileVm.loadProfile(currentUser.username)
+                }
+                ProfileScreen(
+                    uiState = state,
+                    currentLanguage = currentLanguage,
+                    showBackButton = false,
+                    resolveUrl = resolveUrl,
+                    onBackClick = {},
+                    onLanguageChange = onLanguageChange,
+                    onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
+                    onToggleFollow = profileVm::toggleFollow,
+                    onOpenFollowers = { profileVm.openConnections(strings.followers, followers = true) },
+                    onOpenFollowing = { profileVm.openConnections(strings.following, followers = false) },
+                    onCloseConnections = profileVm::closeConnections,
+                    onUserClick = { username ->
+                        if (username != currentUser.username) {
+                            navController.navigate(Routes.userProfile(username))
+                        }
+                    },
+                    onDeletePost = { post ->
+                        profileVm.deletePost(post)
+                        feedViewModel.loadFeed()
+                    },
+                    onLogoutClick = onLogout,
+                    onRetry = { profileVm.loadProfile(currentUser.username) }
+                )
+            }
+
+            composable(
+                route = Routes.USER_PROFILE,
+                arguments = listOf(navArgument("username") { type = NavType.StringType })
+            ) { entry ->
+                val username = entry.arguments?.getString("username") ?: return@composable
+                val profileVm: ProfileViewModel = viewModel()
+                val state by profileVm.uiState.collectAsState()
+                LaunchedEffect(username) {
+                    profileVm.loadProfile(username)
+                }
+                ProfileScreen(
+                    uiState = state,
+                    currentLanguage = currentLanguage,
+                    showBackButton = true,
+                    resolveUrl = resolveUrl,
+                    onBackClick = { navController.popBackStack() },
+                    onLanguageChange = onLanguageChange,
+                    onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
+                    onToggleFollow = {
+                        profileVm.toggleFollow()
+                        feedViewModel.loadFeed()
+                    },
+                    onOpenFollowers = { profileVm.openConnections(strings.followers, followers = true) },
+                    onOpenFollowing = { profileVm.openConnections(strings.following, followers = false) },
+                    onCloseConnections = profileVm::closeConnections,
+                    onUserClick = { nextUser ->
+                        if (nextUser == currentUser.username) {
+                            navController.navigate(Routes.MY_PROFILE)
+                        } else if (nextUser != username) {
+                            navController.navigate(Routes.userProfile(nextUser))
+                        }
+                    },
+                    onDeletePost = profileVm::deletePost,
+                    onLogoutClick = onLogout,
+                    onRetry = { profileVm.loadProfile(username) }
+                )
+            }
+
+            composable(Routes.EDIT_PROFILE) {
+                val profileVm: ProfileViewModel = viewModel()
+                val state by profileVm.uiState.collectAsState()
+                EditProfileScreen(
+                    user = currentUser,
+                    currentLanguage = currentLanguage,
+                    isSaving = state.isSavingProfile,
+                    error = state.error,
+                    resolveUrl = resolveUrl,
+                    onBackClick = { navController.popBackStack() },
+                    onSaveClick = { fullName, bio, lang, avatarUri ->
+                        profileVm.saveProfile(fullName, bio, lang, avatarUri) {
+                            navController.popBackStack()
+                        }
+                    }
+                )
+            }
+        }
+    }
+}

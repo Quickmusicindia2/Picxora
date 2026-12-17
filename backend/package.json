@@ -1,0 +1,16 @@
+{
+  "name": "picxora-backend",
+  "version": "1.0.0",
+  "description": "Self-hosted Node.js + SQLite backend for Picxora Android social app",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/seed.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
