@@ -60,8 +60,17 @@ data class PostDto(
     val musicArtist: String = "",
     val musicUrl: String = "",
     val isReel: Boolean = false,
-    val audience: String = "everyone"
-)
+    val audience: String = "everyone",
+    val videoUrl: String = "",
+    val thumbnailUrl: String = "",
+    val mediaType: String = "image"
+) {
+    val isVideo: Boolean
+        get() = mediaType == "video" || videoUrl.isNotBlank()
+
+    val gridThumbUrl: String
+        get() = thumbnailUrl.ifBlank { imageUrl }
+}
 
 data class CommentDto(
     val id: String,
@@ -196,8 +205,14 @@ data class StoryDto(
     val musicArtist: String = "",
     val mention: String = "",
     val sticker: StoryStickerDto? = null,
-    val viewersCount: Int = 0
-)
+    val viewersCount: Int = 0,
+    val videoUrl: String = "",
+    val thumbnailUrl: String = "",
+    val mediaType: String = "image"
+) {
+    val isVideo: Boolean
+        get() = mediaType == "video" || videoUrl.isNotBlank()
+}
 
 data class StoryGroupDto(
     val author: AuthorDto,

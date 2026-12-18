@@ -26,12 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.PicxoraGradientButton
+import com.picxora.app.ui.components.PicxoraVideoPlayer
 import com.picxora.app.viewmodel.CreatePostUiState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -49,6 +52,7 @@ fun CreatePostScreen(
     onMusicChange: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     val strings = LocalStrings.current
+    val context = LocalContext.current
     var showMusicDialog by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(
@@ -164,7 +168,7 @@ fun CreatePostScreen(
                     )
                     .clickable {
                         if (isReelMode) {
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                         } else {
                             multiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
@@ -173,12 +177,24 @@ fun CreatePostScreen(
             ) {
                 if (previewUris.isNotEmpty()) {
                     if (previewUris.size == 1) {
-                        AsyncImage(
-                            model = previewUris.first(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        val firstUri = previewUris.first()
+                        val isVideo = remember(firstUri) { ImageCompressor.isVideoUri(context, firstUri) }
+                        if (isVideo) {
+                            PicxoraVideoPlayer(
+                                videoSource = firstUri.toString(),
+                                isPlaying = true,
+                                muted = true,
+                                cropFill = true,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            AsyncImage(
+                                model = firstUri,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     } else {
                         val pagerState = rememberPagerState(pageCount = { previewUris.size })
                         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
@@ -215,16 +231,38 @@ fun CreatePostScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = if (isReelMode) strings.pickPhoto else "${strings.pickPhoto} (1–8 Carousel)",
+                            text = if (isReelMode) "Pick Reel Video or Photo" else "${strings.pickPhoto} (1–8 Carousel)",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (isReelMode) {
+                                "MP4 · H.265 · 720×1280 · 30fps + WebP 360px Thumb"
+                            } else {
+                                "WebP 1080px Q80 + WebP 360px Thumb (20–40KB)"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
 
             if (previewUris.isNotEmpty()) {
+                val firstIsVideo = remember(previewUris) {
+                    previewUris.firstOrNull()?.let { ImageCompressor.isVideoUri(context, it) } == true
+                }
+                Text(
+                    text = if (firstIsVideo) {
+                        "On-device compression: MP4 H.265 · 720×1280 · 30fps + WebP 360px thumb"
+                    } else {
+                        "On-device compression: WebP 1080px Q80 + WebP 360px thumb (20–40KB)"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -232,7 +270,7 @@ fun CreatePostScreen(
                     OutlinedButton(
                         onClick = {
                             if (isReelMode) {
-                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                             } else {
                                 multiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }

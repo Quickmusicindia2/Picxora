@@ -12,9 +12,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.model.StoryStickerDto
 import com.picxora.app.i18n.LocalStrings
 
@@ -32,6 +34,8 @@ fun StoryComposerDialog(
     ) -> Unit
 ) {
     val strings = LocalStrings.current
+    val context = LocalContext.current
+    val isVideo = remember(imageUri) { ImageCompressor.isVideoUri(context, imageUri) }
     var caption by remember(imageUri) { mutableStateOf("") }
     var audience by remember(imageUri) { mutableStateOf("followers") }
     var musicTitle by remember(imageUri) { mutableStateOf("") }
@@ -51,14 +55,36 @@ fun StoryComposerDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                AsyncImage(
-                    model = imageUri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1.1f)
-                        .clip(RoundedCornerShape(12.dp))
+                if (isVideo) {
+                    PicxoraVideoPlayer(
+                        videoSource = imageUri.toString(),
+                        isPlaying = true,
+                        muted = false,
+                        cropFill = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1.1f)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                } else {
+                    AsyncImage(
+                        model = imageUri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1.1f)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                }
+                Text(
+                    text = if (isVideo) {
+                        "Story compression: Video 720p H.265 + WebP 360px thumb"
+                    } else {
+                        "Story compression: WebP 1080px Q80 + WebP 360px thumb"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
                 )
                 OutlinedTextField(
                     value = caption,

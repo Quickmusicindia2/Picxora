@@ -7,8 +7,10 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.local.SessionManager
+import com.picxora.app.data.local.VideoCompressionPreset
 import com.picxora.app.data.model.*
 import com.picxora.app.data.remote.CloudflareR2Uploader
+import com.picxora.app.data.remote.UploadedVideoResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -39,8 +41,9 @@ internal class FirebaseQuickgramHelper(
 
     suspend fun uploadScaledImage(
         uri: Uri,
-        maxDim: Int = 1080,
+        maxDim: Int = ImageCompressor.PHOTO_MAX_DIMENSION,
         maxBytes: Int = 220_000,
+        quality: Int = ImageCompressor.PHOTO_QUALITY,
         prefix: String = "media"
     ): String = withContext(Dispatchers.IO) {
         runCatching {
@@ -48,17 +51,51 @@ internal class FirebaseQuickgramHelper(
                 context = context,
                 workerUrl = sessionManager.cloudflareWorkerUrl.value,
                 uri = uri,
-                fileName = "$prefix-${System.currentTimeMillis()}.jpg",
-                maxDimension = maxDim
+                fileName = "$prefix-${System.currentTimeMillis()}.webp",
+                maxDimension = maxDim,
+                quality = quality
             )
         }.getOrElse {
             ImageCompressor.compressToDataUri(
                 context = context,
                 uri = uri,
-                maxDimension = maxDim.coerceAtMost(720),
-                maxBytes = maxBytes
+                maxDimension = maxDim.coerceAtMost(ImageCompressor.PHOTO_MAX_DIMENSION),
+                maxBytes = maxBytes,
+                quality = quality
             )
         }
+    }
+
+    suspend fun uploadScaledThumbnail(
+        uri: Uri,
+        prefix: String = "thumb"
+    ): String = withContext(Dispatchers.IO) {
+        runCatching {
+            CloudflareR2Uploader.uploadThumbnailUri(
+                context = context,
+                workerUrl = sessionManager.cloudflareWorkerUrl.value,
+                uri = uri,
+                fileName = "$prefix-${System.currentTimeMillis()}.webp"
+            )
+        }.getOrElse {
+            val bytes = ImageCompressor.compressThumbnailToWebpBytes(context, uri)
+            val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            "data:image/webp;base64,$encoded"
+        }
+    }
+
+    suspend fun uploadCompressedVideoWithThumb(
+        uri: Uri,
+        preset: VideoCompressionPreset,
+        prefix: String
+    ): UploadedVideoResult = withContext(Dispatchers.IO) {
+        CloudflareR2Uploader.uploadCompressedVideoUri(
+            context = context,
+            workerUrl = sessionManager.cloudflareWorkerUrl.value,
+            uri = uri,
+            preset = preset,
+            prefix = prefix
+        )
     }
 
     suspend fun uploadAudioToCloudflare(audioDataUri: String, prefix: String = "voice"): String =
@@ -66,13 +103,16 @@ internal class FirebaseQuickgramHelper(
             if (audioDataUri.startsWith("http://") || audioDataUri.startsWith("https://")) {
                 return@withContext audioDataUri
             }
+            val isOggOpus = audioDataUri.startsWith("data:audio/ogg", ignoreCase = true)
+            val ext = if (isOggOpus) "ogg" else "m4a"
+            val mime = if (isOggOpus) "audio/ogg" else "audio/mp4"
             val bytes = CloudflareR2Uploader.decodeDataUriBytes(audioDataUri)
             runCatching {
                 CloudflareR2Uploader.uploadAudioBase64OrBytes(
                     workerUrl = sessionManager.cloudflareWorkerUrl.value,
                     audioDataUriOrBytes = bytes,
-                    fileName = "$prefix-${System.currentTimeMillis()}.m4a",
-                    mimeType = "audio/mp4"
+                    fileName = "$prefix-${System.currentTimeMillis()}.$ext",
+                    mimeType = mime
                 )
             }.getOrElse {
                 audioDataUri

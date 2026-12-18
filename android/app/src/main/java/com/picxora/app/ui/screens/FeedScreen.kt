@@ -289,7 +289,7 @@ fun FeedScreen(
             resolveUrl = resolveUrl,
             onAddStoryClick = {
                 storyPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                 )
             },
             onStoryGroupClick = { group -> activeStoryGroup = group },

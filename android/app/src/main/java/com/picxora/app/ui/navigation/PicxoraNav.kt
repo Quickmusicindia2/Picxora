@@ -121,7 +121,7 @@ fun PicxoraMainShell(
             onSelectReels = { navController.navigate(Routes.create(isReel = true)) },
             onSelectStory = {
                 storyPicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                 )
             },
             onSelectLive = {

@@ -11,11 +11,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +27,7 @@ import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.model.PostDto
 import com.picxora.app.data.model.UserSummaryDto
 import com.picxora.app.i18n.LocalStrings
+import com.picxora.app.ui.components.PicxoraVideoPlayer
 import com.picxora.app.ui.components.UserAvatar
 import com.picxora.app.viewmodel.ExploreUiState
 
@@ -55,14 +58,27 @@ fun ExploreScreen(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AsyncImage(
-                        model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
-                        contentDescription = post.caption,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                    )
+                    if (post.isVideo) {
+                        PicxoraVideoPlayer(
+                            videoSource = resolveUrl(post.videoUrl),
+                            posterSource = resolveUrl(post.gridThumbUrl),
+                            isPlaying = true,
+                            muted = false,
+                            cropFill = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                        )
+                    } else {
+                        AsyncImage(
+                            model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
+                            contentDescription = post.caption,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                        )
+                    }
                     if (post.caption.isNotBlank()) {
                         Text(post.caption, style = MaterialTheme.typography.bodyMedium)
                     }
@@ -220,14 +236,29 @@ fun ExploreScreen(
                     }
                 } else {
                     items(uiState.posts, key = { it.id }) { post ->
-                        AsyncImage(
-                            model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
-                            contentDescription = post.caption,
-                            contentScale = ContentScale.Crop,
+                        Box(
                             modifier = Modifier
                                 .aspectRatio(1f)
                                 .clickable { previewPost = post }
-                        )
+                        ) {
+                            AsyncImage(
+                                model = ImageCompressor.toCoilModel(resolveUrl(post.gridThumbUrl)),
+                                contentDescription = post.caption,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (post.isVideo || post.isReel) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = "Reel",
+                                    tint = Color.White,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

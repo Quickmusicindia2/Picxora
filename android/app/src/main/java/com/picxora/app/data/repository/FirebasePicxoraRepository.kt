@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.local.SessionManager
+import com.picxora.app.data.local.VideoCompressionPreset
 import com.picxora.app.data.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
@@ -179,11 +180,25 @@ class FirebasePicxoraRepository(
         val collectionMap = doc.get("collectionMap") as? Map<*, *>
         val legacyCol = collectionMap?.get(myUid)?.toString().orEmpty()
         val finalCollection = savedCollectionOverride ?: legacyCol
-        val primaryImg = doc.getString("imageUrl").orEmpty().ifBlank { doc.getString("imageData").orEmpty() }
+        val primaryImg = doc.getString("imageUrl").orEmpty()
+            .ifBlank { doc.getString("imageData").orEmpty() }
+            .ifBlank { doc.getString("coverData").orEmpty() }
+            .ifBlank { doc.getString("thumbnailUrl").orEmpty() }
+        val videoUrl = doc.getString("videoUrl").orEmpty()
+            .ifBlank { doc.getString("videoData").orEmpty() }
+            .ifBlank {
+                val mType = doc.getString("mediaType").orEmpty()
+                if (mType == "video") doc.getString("mediaData").orEmpty() else ""
+            }
+        val thumbUrl = doc.getString("thumbnailUrl").orEmpty()
+            .ifBlank { doc.getString("coverData").orEmpty() }
+            .ifBlank { primaryImg }
+        val mediaType = doc.getString("mediaType").orEmpty()
+            .ifBlank { if (videoUrl.isNotBlank()) "video" else "image" }
         val storedLikes = (doc.getLong("likeCount") ?: doc.getLong("likesCount") ?: 0L).toInt()
         return PostDto(
             id = doc.id,
-            imageUrl = primaryImg,
+            imageUrl = primaryImg.ifBlank { thumbUrl },
             caption = doc.getString("caption").orEmpty(),
             location = doc.getString("location").orEmpty(),
             createdAt = doc.getString("createdAt").orEmpty(),
@@ -211,7 +226,10 @@ class FirebasePicxoraRepository(
             musicArtist = doc.getString("musicArtist").orEmpty(),
             musicUrl = doc.getString("musicUrl").orEmpty(),
             isReel = doc.getBoolean("isReel") ?: false,
-            audience = doc.getString("audience") ?: "everyone"
+            audience = doc.getString("audience") ?: "everyone",
+            videoUrl = videoUrl,
+            thumbnailUrl = thumbUrl,
+            mediaType = mediaType
         )
     }
 
@@ -479,10 +497,45 @@ class FirebasePicxoraRepository(
         val verifiedTier = userDoc.getString("verifiedTier").orEmpty()
 
         val limitedUris = imageUris.take(8)
-        val mediaUrls = limitedUris.mapIndexed { idx, uri ->
-            helper.uploadScaledImage(uri, maxDim = 1080, maxBytes = 200_000, prefix = "post-$idx")
+        val firstUri = limitedUris.firstOrNull()
+        val isVideoReel = isReel && firstUri != null && ImageCompressor.isVideoUri(context, firstUri)
+
+        var uploadedVideoUrl = ""
+        var uploadedThumbUrl = ""
+        var primaryUrl = ""
+        val mediaUrls: List<String>
+
+        if (isVideoReel && firstUri != null) {
+            val videoRes = helper.uploadCompressedVideoWithThumb(
+                uri = firstUri,
+                preset = VideoCompressionPreset.REEL,
+                prefix = "reel"
+            )
+            uploadedVideoUrl = videoRes.videoUrl
+            uploadedThumbUrl = videoRes.thumbnailUrl
+            primaryUrl = uploadedThumbUrl
+            mediaUrls = listOf(uploadedVideoUrl)
+        } else {
+            mediaUrls = limitedUris.mapIndexed { idx, uri ->
+                helper.uploadScaledImage(
+                    uri = uri,
+                    maxDim = ImageCompressor.PHOTO_MAX_DIMENSION,
+                    maxBytes = 240_000,
+                    quality = ImageCompressor.PHOTO_QUALITY,
+                    prefix = if (isReel) "reel-img-$idx" else "post-$idx"
+                )
+            }
+            primaryUrl = mediaUrls.firstOrNull().orEmpty()
+            uploadedThumbUrl = if (firstUri != null) {
+                helper.uploadScaledThumbnail(
+                    uri = firstUri,
+                    prefix = if (isReel) "reel-thumb" else "post-thumb"
+                )
+            } else {
+                primaryUrl
+            }
         }
-        val primaryUrl = mediaUrls.firstOrNull().orEmpty()
+        val mediaType = if (isVideoReel) "video" else "image"
 
         val now = System.currentTimeMillis()
         val createdAt = nowIso(now)
@@ -499,6 +552,12 @@ class FirebasePicxoraRepository(
             "authorVerifiedTier" to verifiedTier,
             "imageUrl" to primaryUrl,
             "imageData" to primaryUrl,
+            "thumbnailUrl" to uploadedThumbUrl,
+            "coverData" to uploadedThumbUrl,
+            "videoUrl" to uploadedVideoUrl,
+            "videoData" to uploadedVideoUrl,
+            "mediaData" to (if (isVideoReel) uploadedVideoUrl else primaryUrl),
+            "mediaType" to mediaType,
             "mediaList" to mediaUrls,
             "caption" to caption.trim(),
             "location" to location.trim(),
@@ -535,7 +594,10 @@ class FirebasePicxoraRepository(
             musicArtist = musicArtist.trim(),
             musicUrl = musicUrl.trim(),
             isReel = isReel,
-            audience = audience
+            audience = audience,
+            videoUrl = uploadedVideoUrl,
+            thumbnailUrl = uploadedThumbUrl,
+            mediaType = mediaType
         )
         return PostSingleResponse(post)
     }
@@ -829,7 +891,16 @@ class FirebasePicxoraRepository(
                         emoji = m["emoji"]?.toString() ?: "🔥"
                     )
                 }
-                val imgUrl = d.getString("imageUrl").orEmpty().ifBlank { d.getString("imageData").orEmpty() }
+                val imgUrl = d.getString("imageUrl").orEmpty()
+                    .ifBlank { d.getString("imageData").orEmpty() }
+                    .ifBlank { d.getString("thumbnailUrl").orEmpty() }
+                    .ifBlank { d.getString("coverData").orEmpty() }
+                val vidUrl = d.getString("videoUrl").orEmpty().ifBlank { d.getString("videoData").orEmpty() }
+                val thumbUrl = d.getString("thumbnailUrl").orEmpty()
+                    .ifBlank { d.getString("coverData").orEmpty() }
+                    .ifBlank { imgUrl }
+                val storyMediaType = d.getString("mediaType").orEmpty()
+                    .ifBlank { if (vidUrl.isNotBlank()) "video" else "image" }
                 StoryDto(
                     id = d.id,
                     imageUrl = imgUrl,
@@ -842,7 +913,10 @@ class FirebasePicxoraRepository(
                     musicArtist = d.getString("musicArtist").orEmpty(),
                     mention = d.getString("mention").orEmpty(),
                     sticker = sticker,
-                    viewersCount = viewersCount
+                    viewersCount = viewersCount,
+                    videoUrl = vidUrl,
+                    thumbnailUrl = thumbUrl,
+                    mediaType = storyMediaType
                 )
             }
             StoryGroupDto(
@@ -879,7 +953,25 @@ class FirebasePicxoraRepository(
         val avatarUrl = userDoc.getString("avatarUrl") ?: sessionManager.currentUser.value?.avatarUrl.orEmpty()
         val closeFriends = stringList(userDoc, "closeFriendsUids")
 
-        val imageUrl = uploadImage("stories", imageUri)
+        val isVideo = ImageCompressor.isVideoUri(context, imageUri)
+        val imageUrl: String
+        val videoUrl: String
+        val thumbnailUrl: String
+        if (isVideo) {
+            val res = helper.uploadCompressedVideoWithThumb(
+                uri = imageUri,
+                preset = VideoCompressionPreset.STORY_720P,
+                prefix = "story"
+            )
+            videoUrl = res.videoUrl
+            thumbnailUrl = res.thumbnailUrl
+            imageUrl = thumbnailUrl
+        } else {
+            imageUrl = uploadImage("stories", imageUri)
+            thumbnailUrl = helper.uploadScaledThumbnail(imageUri, prefix = "story-thumb")
+            videoUrl = ""
+        }
+        val mediaType = if (isVideo) "video" else "image"
         val now = System.currentTimeMillis()
         val expires = now + 86_400_000L
         val createdAt = nowIso(now)
@@ -893,7 +985,12 @@ class FirebasePicxoraRepository(
             "authorPhoto" to avatarUrl,
             "authorAvatarUrl" to avatarUrl,
             "imageUrl" to imageUrl,
-            "imageData" to imageUrl,
+            "imageData" to (if (isVideo) "" else imageUrl),
+            "videoUrl" to videoUrl,
+            "videoData" to videoUrl,
+            "thumbnailUrl" to thumbnailUrl,
+            "coverData" to thumbnailUrl,
+            "mediaType" to mediaType,
             "caption" to caption.trim(),
             "audience" to audience,
             "allowedCloseFriends" to if (audience == "close_friends") closeFriends else emptyList<String>(),
@@ -931,7 +1028,10 @@ class FirebasePicxoraRepository(
                 musicArtist = musicArtist.trim(),
                 mention = mention.trim(),
                 sticker = sticker,
-                viewersCount = 0
+                viewersCount = 0,
+                videoUrl = videoUrl,
+                thumbnailUrl = thumbnailUrl,
+                mediaType = mediaType
             )
         )
     }

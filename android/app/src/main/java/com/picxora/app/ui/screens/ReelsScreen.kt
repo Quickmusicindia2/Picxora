@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MusicNote
@@ -45,6 +47,7 @@ import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.i18n.formatRelativeTime
 import com.picxora.app.ui.components.CommentsBottomSheet
 import com.picxora.app.ui.components.PicxoraGradientButton
+import com.picxora.app.ui.components.PicxoraVideoPlayer
 import com.picxora.app.ui.components.UserAvatar
 import com.picxora.app.ui.theme.InstaPink
 import com.picxora.app.viewmodel.FeedUiState
@@ -168,6 +171,8 @@ fun ReelsScreen(
                 ) { index ->
                     val post = reels[index]
                     var showHeartPulse by remember { mutableStateOf(false) }
+                    var isMuted by remember { mutableStateOf(false) }
+                    val isActivePage = pagerState.currentPage == index
 
                     LaunchedEffect(showHeartPulse) {
                         if (showHeartPulse) {
@@ -181,6 +186,9 @@ fun ReelsScreen(
                             .fillMaxSize()
                             .pointerInput(post.id, post.isLiked) {
                                 detectTapGestures(
+                                    onTap = {
+                                        if (post.isVideo) isMuted = !isMuted
+                                    },
                                     onDoubleTap = {
                                         showHeartPulse = true
                                         if (!post.isLiked) {
@@ -190,12 +198,23 @@ fun ReelsScreen(
                                 )
                             }
                     ) {
-                        AsyncImage(
-                            model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
-                            contentDescription = post.caption,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        if (post.isVideo) {
+                            PicxoraVideoPlayer(
+                                videoSource = resolveUrl(post.videoUrl),
+                                posterSource = resolveUrl(post.gridThumbUrl),
+                                isPlaying = isActivePage,
+                                muted = isMuted,
+                                cropFill = true,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            AsyncImage(
+                                model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
+                                contentDescription = post.caption,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
 
                         // Top & bottom scrim gradients so overlay text/icons stay crisp
                         Box(
@@ -233,6 +252,26 @@ fun ReelsScreen(
                                 tint = InstaPink,
                                 modifier = Modifier.size(92.dp)
                             )
+                        }
+
+                        if (post.isVideo) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 64.dp, end = 16.dp)
+                                    .clickable { isMuted = !isMuted }
+                            ) {
+                                Icon(
+                                    imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Audio",
+                                    tint = Color.White,
+                                    modifier = Modifier
+                                        .padding(8.dp)
+                                        .size(18.dp)
+                                )
+                            }
                         }
 
                         // Right-side Reels actions column

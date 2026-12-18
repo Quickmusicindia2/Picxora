@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -45,6 +46,7 @@ import com.picxora.app.data.model.HighlightDto
 import com.picxora.app.data.model.PostDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.PicxoraGradientButton
+import com.picxora.app.ui.components.PicxoraVideoPlayer
 import com.picxora.app.ui.components.UserAvatar
 import com.picxora.app.ui.components.VerifiedBadge
 import com.picxora.app.viewmodel.ProfileUiState
@@ -260,14 +262,27 @@ fun ProfileScreen(
             } else null,
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AsyncImage(
-                        model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
-                        contentDescription = post.caption,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                    )
+                    if (post.isVideo) {
+                        PicxoraVideoPlayer(
+                            videoSource = resolveUrl(post.videoUrl),
+                            posterSource = resolveUrl(post.gridThumbUrl),
+                            isPlaying = true,
+                            muted = false,
+                            cropFill = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                        )
+                    } else {
+                        AsyncImage(
+                            model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
+                            contentDescription = post.caption,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                        )
+                    }
                     if (post.caption.isNotBlank()) {
                         Text(post.caption, style = MaterialTheme.typography.bodyMedium)
                     }
@@ -732,7 +747,7 @@ fun ProfileScreen(
                                     .clickable { previewPost = post }
                             ) {
                                 AsyncImage(
-                                    model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
+                                    model = ImageCompressor.toCoilModel(resolveUrl(post.gridThumbUrl)),
                                     contentDescription = post.caption,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -746,6 +761,16 @@ fun ProfileScreen(
                                             .align(Alignment.TopEnd)
                                             .padding(6.dp)
                                             .size(16.dp)
+                                    )
+                                } else if (post.isVideo || post.isReel) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = "Reel",
+                                        tint = Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(18.dp)
                                     )
                                 } else if (post.mediaList.size > 1) {
                                     Icon(

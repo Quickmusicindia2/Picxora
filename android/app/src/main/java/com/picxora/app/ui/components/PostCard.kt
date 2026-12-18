@@ -17,6 +17,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -407,11 +409,12 @@ fun PostCard(
             }
         }
 
-        // Photo or Multi-Image Carousel with Double-Tap Heart Animation
+        // Photo, Video, or Multi-Image Carousel with Double-Tap Heart Animation
         val slides = remember(post.id, post.mediaList, post.imageUrl) {
             if (post.mediaList.isNotEmpty()) post.mediaList else listOf(post.imageUrl)
         }
         val pagerState = rememberPagerState(pageCount = { slides.size })
+        var isMuted by remember(post.id) { mutableStateOf(true) }
 
         Box(
             modifier = Modifier
@@ -429,7 +432,33 @@ fun PostCard(
                 },
             contentAlignment = Alignment.Center
         ) {
-            if (slides.size == 1) {
+            if (post.isVideo) {
+                PicxoraVideoPlayer(
+                    videoSource = resolveUrl(post.videoUrl),
+                    posterSource = resolveUrl(post.gridThumbUrl),
+                    isPlaying = true,
+                    muted = isMuted,
+                    cropFill = true,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                        .clickable { isMuted = !isMuted }
+                ) {
+                    Icon(
+                        imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = "Mute",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .padding(7.dp)
+                            .size(16.dp)
+                    )
+                }
+            } else if (slides.size == 1) {
                 AsyncImage(
                     model = ImageCompressor.toCoilModel(resolveUrl(slides.first())),
                     contentDescription = post.caption,

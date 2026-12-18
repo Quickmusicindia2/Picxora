@@ -362,12 +362,23 @@ fun StoryViewerDialog(
                     }
                 }
         ) {
-            AsyncImage(
-                model = ImageCompressor.toCoilModel(resolveUrl(currentStory.imageUrl)),
-                contentDescription = currentStory.caption,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
+            if (currentStory.isVideo) {
+                PicxoraVideoPlayer(
+                    videoSource = resolveUrl(currentStory.videoUrl),
+                    posterSource = resolveUrl(currentStory.thumbnailUrl.ifBlank { currentStory.imageUrl }),
+                    isPlaying = true,
+                    muted = false,
+                    cropFill = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                AsyncImage(
+                    model = ImageCompressor.toCoilModel(resolveUrl(currentStory.imageUrl)),
+                    contentDescription = currentStory.caption,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             Column(
                 modifier = Modifier

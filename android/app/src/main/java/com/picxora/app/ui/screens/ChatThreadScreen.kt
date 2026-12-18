@@ -87,6 +87,7 @@ fun ChatThreadScreen(
     var recordStartMs by remember { mutableLongStateOf(0L) }
     var activeRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordFile by remember { mutableStateOf<File?>(null) }
+    var recordMimePrefix by remember { mutableStateOf("data:audio/ogg;base64,") }
     var playingMsgId by remember { mutableStateOf<String?>(null) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
 
@@ -103,7 +104,10 @@ fun ChatThreadScreen(
 
     fun startVoiceRecording() {
         runCatching {
-            val outFile = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
+            val useOpus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            val ext = if (useOpus) "ogg" else "m4a"
+            recordMimePrefix = if (useOpus) "data:audio/ogg;base64," else "data:audio/mp4;base64,"
+            val outFile = File(context.cacheDir, "voice_${System.currentTimeMillis()}.$ext")
             val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(context)
             } else {
@@ -111,10 +115,17 @@ fun ChatThreadScreen(
                 MediaRecorder()
             }
             rec.setAudioSource(MediaRecorder.AudioSource.MIC)
-            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            rec.setAudioEncodingBitRate(32_000)
-            rec.setAudioSamplingRate(16_000)
+            if (useOpus) {
+                rec.setOutputFormat(MediaRecorder.OutputFormat.OGG)
+                rec.setAudioEncoder(MediaRecorder.AudioEncoder.OPUS)
+                rec.setAudioEncodingBitRate(64_000)
+                rec.setAudioSamplingRate(48_000)
+            } else {
+                rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                rec.setAudioEncodingBitRate(64_000)
+                rec.setAudioSamplingRate(44_100)
+            }
             rec.setOutputFile(outFile.absolutePath)
             rec.prepare()
             rec.start()
@@ -137,7 +148,7 @@ fun ChatThreadScreen(
         if (file != null && file.exists()) {
             val bytes = file.readBytes()
             if (bytes.size in 256..1_500_000) {
-                val b64 = "data:audio/mp4;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val b64 = recordMimePrefix + Base64.encodeToString(bytes, Base64.NO_WRAP)
                 val durSec = ((System.currentTimeMillis() - recordStartMs) / 1000L).toInt().coerceAtLeast(1)
                 onSendRichMessage("", null, b64, durSec, replyingTo)
                 replyingTo = null
@@ -173,9 +184,12 @@ fun ChatThreadScreen(
                 mediaPlayer = player
                 playingMsgId = msg.id
             } else {
+                val ext = if (msg.audioData.contains("audio/ogg", ignoreCase = true) ||
+                    msg.audioData.contains("opus", ignoreCase = true)
+                ) "ogg" else "m4a"
                 val raw = msg.audioData.substringAfter("base64,")
                 val bytes = Base64.decode(raw, Base64.DEFAULT)
-                val tmp = File(context.cacheDir, "play_${msg.id}.m4a")
+                val tmp = File(context.cacheDir, "play_${msg.id}.$ext")
                 tmp.writeBytes(bytes)
                 val player = MediaPlayer().apply {
                     setDataSource(tmp.absolutePath)
