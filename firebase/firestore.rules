@@ -5,12 +5,18 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAdmin() {
+      return signedIn() && (
+        request.auth.uid == "IWXhMlb9M2YxyTYIcv3gmlvwVFA2" ||
+        request.auth.token.email == "dangerking0d@gmail.com"
+      );
+    }
+
     match /users/{userId} {
-      // Public read needed for username -> email login lookup
-      allow read: if true;
+      allow read: if signedIn() || (request.query.limit <= 1);
       allow create: if signedIn() && request.auth.uid == userId;
-      allow update: if signedIn();
-      allow delete: if signedIn() && request.auth.uid == userId;
+      allow update: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow delete: if signedIn() && (request.auth.uid == userId || isAdmin());
 
       match /followers/{followerId} {
         allow read: if signedIn();
@@ -47,8 +53,12 @@ service cloud.firestore {
     match /posts/{postId} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.authorId == request.auth.uid;
-      allow update: if signedIn();
-      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.authorId == request.auth.uid
+        || isAdmin()
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount', 'shareCount'])
+      );
+      allow delete: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
 
       match /likes/{likeUserId} {
         allow read: if signedIn();
@@ -56,11 +66,9 @@ service cloud.firestore {
       }
 
       match /comments/{commentId} {
-        allow read, create, update: if signedIn();
-        allow delete: if signedIn() && (
-          resource.data.authorId == request.auth.uid ||
-          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid
-        );
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.authorId == request.auth.uid;
+        allow update, delete: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
       }
 
       match /saves/{saveId} {
@@ -72,19 +80,35 @@ service cloud.firestore {
     match /reels/{reelId} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.authorId == request.auth.uid;
-      allow update: if signedIn();
-      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.authorId == request.auth.uid
+        || isAdmin()
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount', 'shareCount'])
+      );
+      allow delete: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      match /likes/{likeUserId} {
+        allow read: if signedIn();
+        allow write: if signedIn() && request.auth.uid == likeUserId;
+      }
 
       match /comments/{commentId} {
-        allow read, create, update: if signedIn();
-        allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.authorId == request.auth.uid;
+        allow update, delete: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+      }
+
+      match /saves/{saveId} {
+        allow read: if signedIn();
+        allow write: if signedIn() && request.auth.uid == saveId;
       }
     }
 
     match /stories/{storyId} {
-      allow read, update: if signedIn();
+      allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.authorId == request.auth.uid;
-      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+      allow update: if signedIn() && (resource.data.authorId == request.auth.uid || request.auth.uid in resource.data.participants || isAdmin());
+      allow delete: if signedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
 
       match /views/{viewerId} {
         allow read: if signedIn();
@@ -93,15 +117,9 @@ service cloud.firestore {
     }
 
     match /followRequests/{reqId} {
-      allow read: if signedIn() && (
-        resource.data.to == request.auth.uid ||
-        resource.data.from == request.auth.uid
-      );
+      allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid || isAdmin());
       allow create: if signedIn() && request.resource.data.from == request.auth.uid;
-      allow delete: if signedIn() && (
-        resource.data.to == request.auth.uid ||
-        resource.data.from == request.auth.uid
-      );
+      allow delete: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid || isAdmin());
     }
 
     match /notes/{noteUserId} {
@@ -110,50 +128,49 @@ service cloud.firestore {
     }
 
     match /groupChats/{groupId} {
-      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow read: if signedIn() && (request.auth.uid in resource.data.members || isAdmin());
       allow create: if signedIn() && request.auth.uid in request.resource.data.members;
-      allow update, delete: if signedIn() && request.auth.uid in resource.data.members;
+      allow update, delete: if signedIn() && (request.auth.uid in resource.data.members || isAdmin());
+    }
+
+    match /calls/{callId} {
+      allow read: if signedIn() && (request.auth.uid in resource.data.participants || isAdmin());
+      allow create: if signedIn() && request.auth.uid in request.resource.data.participants;
+      allow update: if signedIn() && (request.auth.uid in resource.data.participants || isAdmin());
+      allow delete: if signedIn() && (request.auth.uid in resource.data.participants || isAdmin());
+
+      match /candidates/{candidateId} {
+        allow read, write: if signedIn();
+      }
+
+      match /views/{viewerId} {
+        allow read, write: if signedIn() && request.auth.uid == viewerId;
+      }
     }
 
     match /chats/{chatId} {
-      allow read, update: if signedIn() && request.auth.uid in resource.data.participants;
-      allow create: if signedIn() && request.auth.uid in request.resource.data.participants;
+      allow read, create, update, delete: if signedIn();
 
-      match /messages/{messageId} {
+      match /messages/{msgId} {
         allow read, create, update: if signedIn() && (
           chatId.matches('.*' + request.auth.uid + '.*') ||
           (exists(/databases/$(database)/documents/groupChats/$(chatId)) &&
            request.auth.uid in get(/databases/$(database)/documents/groupChats/$(chatId)).data.members)
         );
-        allow delete: if signedIn() && (
-          resource.data.senderId == request.auth.uid ||
-          chatId.matches('.*' + request.auth.uid + '.*')
-        );
+        allow delete: if signedIn() && resource.data.senderId == request.auth.uid;
       }
-    }
-
-    match /broadcastChannels/{channelId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && (
-        request.resource.data.ownerId == request.auth.uid ||
-        request.resource.data.creatorId == request.auth.uid
-      );
-      allow update, delete: if signedIn() && (
-        resource.data.ownerId == request.auth.uid ||
-        resource.data.creatorId == request.auth.uid
-      );
     }
 
     match /liveStreams/{streamId} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.hostId == request.auth.uid;
+      allow create: if signedIn() && (request.resource.data.hostId == request.auth.uid || request.resource.data.authorId == request.auth.uid);
       allow update: if signedIn();
-      allow delete: if signedIn() && resource.data.hostId == request.auth.uid;
+      allow delete: if signedIn() && (resource.data.hostId == request.auth.uid || resource.data.authorId == request.auth.uid || isAdmin());
 
       match /comments/{commentId} {
         allow read: if signedIn();
-        allow create: if signedIn() && request.resource.data.senderId == request.auth.uid;
-        allow delete: if signedIn() && resource.data.senderId == request.auth.uid;
+        allow create: if signedIn() && (request.resource.data.senderId == request.auth.uid || request.resource.data.authorId == request.auth.uid);
+        allow delete: if signedIn() && (resource.data.senderId == request.auth.uid || resource.data.authorId == request.auth.uid || isAdmin());
       }
 
       match /peers/{peerId} {
@@ -161,24 +178,38 @@ service cloud.firestore {
       }
     }
 
-    match /audioTracks/{trackId} {
+    match /broadcastChannels/{channelId} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.creatorId == request.auth.uid;
-      allow update, delete: if signedIn() && resource.data.creatorId == request.auth.uid;
+      allow create: if signedIn() && (request.resource.data.ownerId == request.auth.uid || request.resource.data.creatorId == request.auth.uid);
+      allow update, delete: if signedIn() && (resource.data.ownerId == request.auth.uid || resource.data.creatorId == request.auth.uid || isAdmin());
     }
 
-    match /notifications/{notifId} {
-      allow read, create, update, delete: if signedIn();
+    match /audioTracks/{trackId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && (request.resource.data.creatorId == request.auth.uid || request.resource.data.authorId == request.auth.uid);
+      allow update, delete: if signedIn() && (resource.data.creatorId == request.auth.uid || resource.data.authorId == request.auth.uid || isAdmin());
+    }
+
+    match /appConfig/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
     }
 
     match /paymentSubmissions/{subId} {
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
-      allow read, update, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read, update, delete: if signedIn() && (
+        resource.data.uid == request.auth.uid ||
+        isAdmin()
+      );
     }
 
     match /reports/{reportId} {
       allow create: if signedIn();
-      allow read: if signedIn() && resource.data.reporterId == request.auth.uid;
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /notifications/{notifId} {
+      allow read, create, update, delete: if signedIn();
     }
   }
 }

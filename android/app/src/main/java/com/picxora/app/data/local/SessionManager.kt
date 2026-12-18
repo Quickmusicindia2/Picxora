@@ -64,6 +64,11 @@ class SessionManager(context: Context) {
     private val _firebaseConfig = MutableStateFlow(loadFirebaseConfig())
     val firebaseConfig: StateFlow<FirebaseConfig> = _firebaseConfig.asStateFlow()
 
+    private val _cloudflareWorkerUrl = MutableStateFlow(
+        prefs.getString(KEY_CF_WORKER_URL, DEFAULT_CLOUDFLARE_WORKER_URL) ?: DEFAULT_CLOUDFLARE_WORKER_URL
+    )
+    val cloudflareWorkerUrl: StateFlow<String> = _cloudflareWorkerUrl.asStateFlow()
+
     fun saveSession(token: String, user: UserDto) {
         prefs.edit()
             .putString(KEY_TOKEN, token)
@@ -104,6 +109,12 @@ class SessionManager(context: Context) {
         _backendMode.value = mode
     }
 
+    fun setCloudflareWorkerUrl(rawUrl: String) {
+        val clean = rawUrl.trim().ifBlank { DEFAULT_CLOUDFLARE_WORKER_URL }
+        prefs.edit().putString(KEY_CF_WORKER_URL, clean).apply()
+        _cloudflareWorkerUrl.value = clean
+    }
+
     fun saveFirebaseConfig(config: FirebaseConfig) {
         val cleaned = FirebaseConfig(
             apiKey = config.apiKey.trim(),
@@ -137,7 +148,14 @@ class SessionManager(context: Context) {
 
     fun resolveMediaUrl(path: String?): String {
         if (path.isNullOrBlank()) return ""
-        if (path.startsWith("http://") || path.startsWith("https://")) return path
+        if (path.startsWith("http://") ||
+            path.startsWith("https://") ||
+            path.startsWith("data:") ||
+            path.startsWith("content:") ||
+            path.startsWith("file:")
+        ) {
+            return path
+        }
         val base = _baseUrl.value.trimEnd('/')
         val rel = if (path.startsWith("/")) path else "/$path"
         return "$base$rel"
@@ -179,6 +197,7 @@ class SessionManager(context: Context) {
 
     companion object {
         const val DEFAULT_BASE_URL = "http://127.0.0.1:4000/"
+        const val DEFAULT_CLOUDFLARE_WORKER_URL = "https://quickgram-upload.dangerking0d.workers.dev"
         private const val KEY_TOKEN = "auth_token"
         private const val KEY_USER_ID_STR = "user_id_str"
         private const val KEY_USERNAME = "username"
@@ -188,6 +207,7 @@ class SessionManager(context: Context) {
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_BASE_URL = "server_base_url"
         private const val KEY_BACKEND_MODE = "backend_mode"
+        private const val KEY_CF_WORKER_URL = "cloudflare_worker_url"
         private const val KEY_FB_API_KEY = "fb_api_key"
         private const val KEY_FB_APP_ID = "fb_app_id"
         private const val KEY_FB_PROJECT_ID = "fb_project_id"

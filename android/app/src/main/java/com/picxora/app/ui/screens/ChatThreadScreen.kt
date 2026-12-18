@@ -136,7 +136,7 @@ fun ChatThreadScreen(
         recordFile = null
         if (file != null && file.exists()) {
             val bytes = file.readBytes()
-            if (bytes.size in 256..180_000) {
+            if (bytes.size in 256..1_500_000) {
                 val b64 = "data:audio/mp4;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
                 val durSec = ((System.currentTimeMillis() - recordStartMs) / 1000L).toInt().coerceAtLeast(1)
                 onSendRichMessage("", null, b64, durSec, replyingTo)
@@ -160,21 +160,35 @@ fun ChatThreadScreen(
                 playingMsgId = null
                 return
             }
-            val raw = msg.audioData.substringAfter("base64,")
-            val bytes = Base64.decode(raw, Base64.DEFAULT)
-            val tmp = File(context.cacheDir, "play_${msg.id}.m4a")
-            tmp.writeBytes(bytes)
-            val player = MediaPlayer().apply {
-                setDataSource(tmp.absolutePath)
-                prepare()
-                start()
-                setOnCompletionListener {
-                    playingMsgId = null
-                    it.release()
+            if (msg.audioData.startsWith("http://") || msg.audioData.startsWith("https://")) {
+                val player = MediaPlayer().apply {
+                    setDataSource(msg.audioData)
+                    setOnPreparedListener { it.start() }
+                    setOnCompletionListener {
+                        playingMsgId = null
+                        it.release()
+                    }
+                    prepareAsync()
                 }
+                mediaPlayer = player
+                playingMsgId = msg.id
+            } else {
+                val raw = msg.audioData.substringAfter("base64,")
+                val bytes = Base64.decode(raw, Base64.DEFAULT)
+                val tmp = File(context.cacheDir, "play_${msg.id}.m4a")
+                tmp.writeBytes(bytes)
+                val player = MediaPlayer().apply {
+                    setDataSource(tmp.absolutePath)
+                    prepare()
+                    start()
+                    setOnCompletionListener {
+                        playingMsgId = null
+                        it.release()
+                    }
+                }
+                mediaPlayer = player
+                playingMsgId = msg.id
             }
-            mediaPlayer = player
-            playingMsgId = msg.id
         }
     }
 

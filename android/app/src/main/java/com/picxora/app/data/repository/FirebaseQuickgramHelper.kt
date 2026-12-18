@@ -8,6 +8,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.local.SessionManager
 import com.picxora.app.data.model.*
+import com.picxora.app.data.remote.CloudflareR2Uploader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -38,16 +39,45 @@ internal class FirebaseQuickgramHelper(
 
     suspend fun uploadScaledImage(
         uri: Uri,
-        maxDim: Int = 720,
-        maxBytes: Int = 220_000
+        maxDim: Int = 1080,
+        maxBytes: Int = 220_000,
+        prefix: String = "media"
     ): String = withContext(Dispatchers.IO) {
-        ImageCompressor.compressToDataUri(
-            context = context,
-            uri = uri,
-            maxDimension = maxDim,
-            maxBytes = maxBytes
-        )
+        runCatching {
+            CloudflareR2Uploader.uploadImageUri(
+                context = context,
+                workerUrl = sessionManager.cloudflareWorkerUrl.value,
+                uri = uri,
+                fileName = "$prefix-${System.currentTimeMillis()}.jpg",
+                maxDimension = maxDim
+            )
+        }.getOrElse {
+            ImageCompressor.compressToDataUri(
+                context = context,
+                uri = uri,
+                maxDimension = maxDim.coerceAtMost(720),
+                maxBytes = maxBytes
+            )
+        }
     }
+
+    suspend fun uploadAudioToCloudflare(audioDataUri: String, prefix: String = "voice"): String =
+        withContext(Dispatchers.IO) {
+            if (audioDataUri.startsWith("http://") || audioDataUri.startsWith("https://")) {
+                return@withContext audioDataUri
+            }
+            val bytes = CloudflareR2Uploader.decodeDataUriBytes(audioDataUri)
+            runCatching {
+                CloudflareR2Uploader.uploadAudioBase64OrBytes(
+                    workerUrl = sessionManager.cloudflareWorkerUrl.value,
+                    audioDataUriOrBytes = bytes,
+                    fileName = "$prefix-${System.currentTimeMillis()}.m4a",
+                    mimeType = "audio/mp4"
+                )
+            }.getOrElse {
+                audioDataUri
+            }
+        }
 
     suspend fun blockedIdsFor(myUid: String): Set<String> {
         val myDoc = runCatching { db().collection("users").document(myUid).get().await() }.getOrNull()
@@ -161,11 +191,16 @@ internal class FirebaseQuickgramHelper(
 
     suspend fun acceptFollowRequest(req: FollowRequestDto) {
         val myUid = requireUid()
-        val myRef = db().collection("users").document(myUid)
-        val fromRef = db().collection("users").document(req.fromUid)
+        val now = nowIso()
         val batch = db().batch()
-        batch.update(myRef, "followers", FieldValue.arrayUnion(req.fromUid))
-        batch.update(fromRef, "following", FieldValue.arrayUnion(myUid))
+        batch.set(
+            db().collection("users").document(myUid).collection("followers").document(req.fromUid),
+            mapOf("uid" to req.fromUid, "createdAt" to now)
+        )
+        batch.set(
+            db().collection("users").document(req.fromUid).collection("following").document(myUid),
+            mapOf("uid" to myUid, "createdAt" to now)
+        )
         batch.delete(db().collection("followRequests").document(req.id))
         batch.commit().await()
         notifyUser(req.fromUid, "accepted your follow request", "follow", myUid)
@@ -220,13 +255,12 @@ internal class FirebaseQuickgramHelper(
                     "createdAt" to nowIso(now)
                 )
             ).await()
-            val targetRef = db().collection("users").document(userId)
             val batch = db().batch()
             batch.update(myRef, "blockedUids", FieldValue.arrayUnion(userId))
-            batch.update(myRef, "following", FieldValue.arrayRemove(userId))
-            batch.update(myRef, "followers", FieldValue.arrayRemove(userId))
-            batch.update(targetRef, "followers", FieldValue.arrayRemove(myUid))
-            batch.update(targetRef, "following", FieldValue.arrayRemove(myUid))
+            batch.delete(myRef.collection("following").document(userId))
+            batch.delete(myRef.collection("followers").document(userId))
+            batch.delete(db().collection("users").document(userId).collection("followers").document(myUid))
+            batch.delete(db().collection("users").document(userId).collection("following").document(myUid))
             batch.commit().await()
             true
         }
@@ -271,11 +305,6 @@ internal class FirebaseQuickgramHelper(
         if (sliderValue != null) data["sliderValue"] = sliderValue
 
         viewRef.set(data, com.google.firebase.firestore.SetOptions.merge()).await()
-        runCatching {
-            db().collection("stories").document(storyId)
-                .update("viewedBy", FieldValue.arrayUnion(myUid))
-                .await()
-        }
     }
 
     suspend fun getStoryViewers(storyId: String): List<StoryViewerDto> {

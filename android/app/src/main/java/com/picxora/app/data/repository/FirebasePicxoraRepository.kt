@@ -77,13 +77,13 @@ class FirebasePicxoraRepository(
         return fmt.format(Date(millis))
     }
 
-    private suspend fun uploadImage(folder: String, uri: Uri): String = withContext(Dispatchers.IO) {
+    private suspend fun uploadImage(folder: String, uri: Uri): String {
         val isAvatar = folder == "avatars"
-        ImageCompressor.compressToDataUri(
-            context = context,
+        return helper.uploadScaledImage(
             uri = uri,
-            maxDimension = if (isAvatar) 320 else 720,
-            maxBytes = if (isAvatar) 120_000 else 240_000
+            maxDim = if (isAvatar) 512 else 1080,
+            maxBytes = if (isAvatar) 120_000 else 240_000,
+            prefix = folder
         )
     }
 
@@ -127,7 +127,10 @@ class FirebasePicxoraRepository(
         myUid: String,
         postsCount: Int = 0,
         followRequestPending: Boolean = false,
-        isBlockedByMe: Boolean = false
+        isBlockedByMe: Boolean = false,
+        followersCountOverride: Int? = null,
+        followingCountOverride: Int? = null,
+        isFollowingOverride: Boolean? = null
     ): UserDto {
         val followers = stringList(doc, "followers")
         val following = stringList(doc, "following")
@@ -136,16 +139,16 @@ class FirebasePicxoraRepository(
         return UserDto(
             id = doc.id,
             username = doc.getString("username").orEmpty(),
-            fullName = doc.getString("fullName").orEmpty(),
+            fullName = doc.getString("fullName") ?: doc.getString("displayName").orEmpty(),
             email = doc.getString("email").orEmpty(),
             bio = doc.getString("bio").orEmpty(),
-            avatarUrl = doc.getString("avatarUrl").orEmpty(),
+            avatarUrl = doc.getString("avatarUrl") ?: doc.getString("photoURL").orEmpty(),
             preferredLang = doc.getString("preferredLang") ?: "en",
             createdAt = doc.getString("createdAt").orEmpty(),
             postsCount = postsCount,
-            followersCount = followers.size,
-            followingCount = following.size,
-            isFollowing = followers.contains(myUid),
+            followersCount = followersCountOverride ?: followers.size,
+            followingCount = followingCountOverride ?: following.size,
+            isFollowing = isFollowingOverride ?: followers.contains(myUid),
             isOwnProfile = doc.id == myUid,
             website = doc.getString("website").orEmpty(),
             pronouns = doc.getString("pronouns").orEmpty(),
@@ -163,26 +166,36 @@ class FirebasePicxoraRepository(
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun docToPost(doc: DocumentSnapshot, myUid: String): PostDto {
+    private fun docToPost(
+        doc: DocumentSnapshot,
+        myUid: String,
+        likedOverride: Boolean? = null,
+        likesCountOverride: Int? = null,
+        commentsCountOverride: Int? = null,
+        savedCollectionOverride: String? = null
+    ): PostDto {
         val likedBy = stringList(doc, "likedBy")
         val bookmarkedBy = stringList(doc, "bookmarkedBy")
         val collectionMap = doc.get("collectionMap") as? Map<*, *>
-        val myCollection = collectionMap?.get(myUid)?.toString().orEmpty()
+        val legacyCol = collectionMap?.get(myUid)?.toString().orEmpty()
+        val finalCollection = savedCollectionOverride ?: legacyCol
+        val primaryImg = doc.getString("imageUrl").orEmpty().ifBlank { doc.getString("imageData").orEmpty() }
+        val storedLikes = (doc.getLong("likeCount") ?: doc.getLong("likesCount") ?: 0L).toInt()
         return PostDto(
             id = doc.id,
-            imageUrl = doc.getString("imageUrl").orEmpty(),
+            imageUrl = primaryImg,
             caption = doc.getString("caption").orEmpty(),
             location = doc.getString("location").orEmpty(),
             createdAt = doc.getString("createdAt").orEmpty(),
-            likesCount = likedBy.size,
-            commentsCount = (doc.getLong("commentsCount") ?: 0L).toInt(),
-            isLiked = likedBy.contains(myUid),
-            isBookmarked = bookmarkedBy.contains(myUid),
+            likesCount = likesCountOverride ?: maxOf(storedLikes, likedBy.size),
+            commentsCount = commentsCountOverride ?: (doc.getLong("commentsCount") ?: 0L).toInt(),
+            isLiked = likedOverride ?: likedBy.contains(myUid),
+            isBookmarked = savedCollectionOverride != null || bookmarkedBy.contains(myUid),
             author = AuthorDto(
                 id = doc.getString("authorId").orEmpty(),
-                username = doc.getString("authorUsername").orEmpty(),
-                fullName = doc.getString("authorFullName").orEmpty(),
-                avatarUrl = doc.getString("authorAvatarUrl").orEmpty(),
+                username = doc.getString("authorUsername").orEmpty().ifBlank { doc.getString("authorName").orEmpty() },
+                fullName = doc.getString("authorFullName").orEmpty().ifBlank { doc.getString("authorName").orEmpty() },
+                avatarUrl = doc.getString("authorAvatarUrl").orEmpty().ifBlank { doc.getString("authorPhoto").orEmpty() },
                 isVerified = doc.getBoolean("authorIsVerified") ?: false,
                 verifiedTier = doc.getString("authorVerifiedTier").orEmpty()
             ),
@@ -193,13 +206,49 @@ class FirebasePicxoraRepository(
             hideShareCount = doc.getBoolean("hideShareCount") ?: false,
             shareCount = (doc.getLong("shareCount") ?: 0L).toInt(),
             pinnedCommentId = doc.getString("pinnedCommentId").orEmpty(),
-            collectionName = myCollection,
+            collectionName = finalCollection,
             musicTitle = doc.getString("musicTitle").orEmpty(),
             musicArtist = doc.getString("musicArtist").orEmpty(),
             musicUrl = doc.getString("musicUrl").orEmpty(),
             isReel = doc.getBoolean("isReel") ?: false,
             audience = doc.getString("audience") ?: "everyone"
         )
+    }
+
+    private suspend fun mySavedMap(myUid: String): Map<String, String> =
+        runCatching {
+            db().collection("users").document(myUid).collection("saved").get().await().documents
+                .associate { it.id to (it.getString("collectionName") ?: "All") }
+        }.getOrDefault(emptyMap())
+
+    private suspend fun myFollowingSet(myUid: String): Set<String> {
+        val subIds = runCatching {
+            db().collection("users").document(myUid).collection("following").get().await().documents.map { it.id }
+        }.getOrDefault(emptyList())
+        val docIds = runCatching {
+            stringList(db().collection("users").document(myUid).get().await(), "following")
+        }.getOrDefault(emptyList())
+        return (subIds + docIds).toSet() + myUid
+    }
+
+    private suspend fun hydratePosts(docs: List<DocumentSnapshot>, myUid: String): List<PostDto> {
+        val savedMap = mySavedMap(myUid)
+        return docs.map { doc ->
+            val likesSnap = runCatching { doc.reference.collection("likes").get().await().documents }.getOrDefault(emptyList())
+            val commentsSnap = runCatching { doc.reference.collection("comments").get().await().documents }.getOrNull()
+            val likedByMe = if (likesSnap.isNotEmpty()) likesSnap.any { it.id == myUid } else stringList(doc, "likedBy").contains(myUid)
+            val storedLikes = (doc.getLong("likeCount") ?: 0L).toInt()
+            val likesCount = maxOf(likesSnap.size, storedLikes, stringList(doc, "likedBy").size)
+            val commentsCount = commentsSnap?.size ?: (doc.getLong("commentsCount") ?: 0L).toInt()
+            docToPost(
+                doc = doc,
+                myUid = myUid,
+                likedOverride = likedByMe,
+                likesCountOverride = likesCount,
+                commentsCountOverride = commentsCount,
+                savedCollectionOverride = savedMap[doc.id]
+            )
+        }
     }
 
     override suspend fun login(identifier: String, password: String): AuthResponse =
@@ -316,7 +365,7 @@ class FirebasePicxoraRepository(
             .sortedByDescending { it.getLong("createdAtMillis") ?: 0L }
 
         val myDoc = db().collection("users").document(myUid).get().await()
-        val followingSet = stringList(myDoc, "following").toSet() + myUid
+        val followingSet = myFollowingSet(myUid)
         val favoritesSet = stringList(myDoc, "favoriteUids").toSet() + myUid
 
         val filtered = when (scope) {
@@ -327,14 +376,13 @@ class FirebasePicxoraRepository(
                 aud != "followers" || followingSet.contains(it.getString("authorId"))
             }
         }
-        return FeedResponse(posts = filtered.take(40).map { docToPost(it, myUid) })
+        return FeedResponse(posts = hydratePosts(filtered.take(40), myUid))
     }
 
     override suspend fun getReels(scope: String): FeedResponse {
         val myUid = requireUid()
         val blocked = helper.blockedIdsFor(myUid)
-        val myDoc = db().collection("users").document(myUid).get().await()
-        val followingSet = stringList(myDoc, "following").toSet() + myUid
+        val followingSet = myFollowingSet(myUid)
 
         val docs = db().collection("posts").get().await()
             .documents
@@ -347,7 +395,7 @@ class FirebasePicxoraRepository(
                 compareByDescending<DocumentSnapshot> { it.getBoolean("isReel") == true }
                     .thenByDescending { it.getLong("createdAtMillis") ?: 0L }
             )
-        return FeedResponse(posts = docs.take(40).map { docToPost(it, myUid) })
+        return FeedResponse(posts = hydratePosts(docs.take(40), myUid))
     }
 
     override suspend fun getExplore(query: String): FeedResponse {
@@ -371,19 +419,22 @@ class FirebasePicxoraRepository(
                     d.getString("authorFullName").orEmpty().lowercase().contains(q)
             }
         }
-        return FeedResponse(posts = filtered.take(45).map { docToPost(it, myUid) })
+        return FeedResponse(posts = hydratePosts(filtered.take(45), myUid))
     }
 
     override suspend fun getSavedPosts(): FeedResponse {
         val myUid = requireUid()
+        val savedIds = mySavedMap(myUid).keys
         val docs = db().collection("posts")
-            .whereArrayContains("bookmarkedBy", myUid)
             .get()
             .await()
             .documents
-            .filter { it.getBoolean("isArchived") != true }
+            .filter { d ->
+                (savedIds.contains(d.id) || stringList(d, "bookmarkedBy").contains(myUid)) &&
+                    d.getBoolean("isArchived") != true
+            }
             .sortedByDescending { it.getLong("createdAtMillis") ?: 0L }
-        return FeedResponse(posts = docs.map { docToPost(it, myUid) })
+        return FeedResponse(posts = hydratePosts(docs, myUid))
     }
 
     override suspend fun getArchivedPosts(): FeedResponse {
@@ -395,7 +446,7 @@ class FirebasePicxoraRepository(
             .documents
             .filter { it.getBoolean("isArchived") == true }
             .sortedByDescending { it.getLong("createdAtMillis") ?: 0L }
-        return FeedResponse(posts = docs.map { docToPost(it, myUid) })
+        return FeedResponse(posts = hydratePosts(docs, myUid))
     }
 
     override suspend fun createPost(
@@ -428,10 +479,9 @@ class FirebasePicxoraRepository(
         val verifiedTier = userDoc.getString("verifiedTier").orEmpty()
 
         val limitedUris = imageUris.take(8)
-        val isCarousel = limitedUris.size > 1
-        val maxDim = if (isCarousel) 580 else 720
-        val maxBytes = if (isCarousel) (650_000 / limitedUris.size).coerceAtLeast(65_000) else 240_000
-        val mediaUrls = limitedUris.map { helper.uploadScaledImage(it, maxDim = maxDim, maxBytes = maxBytes) }
+        val mediaUrls = limitedUris.mapIndexed { idx, uri ->
+            helper.uploadScaledImage(uri, maxDim = 1080, maxBytes = 200_000, prefix = "post-$idx")
+        }
         val primaryUrl = mediaUrls.firstOrNull().orEmpty()
 
         val now = System.currentTimeMillis()
@@ -440,12 +490,15 @@ class FirebasePicxoraRepository(
 
         val payload = hashMapOf(
             "authorId" to myUid,
+            "authorName" to fullName,
             "authorUsername" to username,
             "authorFullName" to fullName,
+            "authorPhoto" to avatarUrl,
             "authorAvatarUrl" to avatarUrl,
             "authorIsVerified" to isVerified,
             "authorVerifiedTier" to verifiedTier,
             "imageUrl" to primaryUrl,
+            "imageData" to primaryUrl,
             "mediaList" to mediaUrls,
             "caption" to caption.trim(),
             "location" to location.trim(),
@@ -458,13 +511,11 @@ class FirebasePicxoraRepository(
             "isArchived" to false,
             "hideLikeCount" to false,
             "hideShareCount" to false,
+            "likeCount" to 0,
             "shareCount" to 0,
             "pinnedCommentId" to "",
             "createdAt" to createdAt,
-            "createdAtMillis" to now,
-            "likedBy" to emptyList<String>(),
-            "bookmarkedBy" to emptyList<String>(),
-            "commentsCount" to 0
+            "createdAtMillis" to now
         )
         docRef.set(payload).await()
 
@@ -546,16 +597,20 @@ class FirebasePicxoraRepository(
 
     override suspend fun toggleBookmarkWithCollection(postId: String, collectionName: String): BookmarkResponse {
         val myUid = requireUid()
-        val ref = db().collection("posts").document(postId)
-        val snap = ref.get().await()
-        val current = stringList(snap, "bookmarkedBy")
+        val userSaveRef = db().collection("users").document(myUid).collection("saved").document(postId)
+        val postSaveRef = db().collection("posts").document(postId).collection("saves").document(myUid)
         val cleanCol = collectionName.trim().ifBlank { "All" }
-        val nowSaved = if (current.contains(myUid) && cleanCol == "All") {
-            ref.update("bookmarkedBy", FieldValue.arrayRemove(myUid)).await()
+        val existing = userSaveRef.get().await()
+        val nowSaved = if (existing.exists() && cleanCol == "All") {
+            userSaveRef.delete().await()
+            runCatching { postSaveRef.delete().await() }
             false
         } else {
-            ref.update("bookmarkedBy", FieldValue.arrayUnion(myUid)).await()
-            ref.update("collectionMap.$myUid", cleanCol).await()
+            val now = nowIso()
+            userSaveRef.set(
+                mapOf("postId" to postId, "collectionName" to cleanCol, "savedAt" to now)
+            ).await()
+            runCatching { postSaveRef.set(mapOf("uid" to myUid, "createdAt" to now)).await() }
             true
         }
         return BookmarkResponse(bookmarked = nowSaved)
@@ -563,15 +618,10 @@ class FirebasePicxoraRepository(
 
     override suspend fun getSavedCollections(): List<String> {
         val myUid = requireUid()
-        val docs = db().collection("posts")
-            .whereArrayContains("bookmarkedBy", myUid)
-            .get()
-            .await()
-            .documents
-        val custom = docs.mapNotNull {
-            val map = it.get("collectionMap") as? Map<*, *>
-            map?.get(myUid)?.toString()?.takeIf { s -> s.isNotBlank() && s != "All" }
-        }.distinct().sorted()
+        val custom = mySavedMap(myUid).values
+            .filter { it.isNotBlank() && it != "All" }
+            .distinct()
+            .sorted()
         return (listOf("All", "Favorites") + custom).distinct()
     }
 
@@ -606,34 +656,30 @@ class FirebasePicxoraRepository(
 
     override suspend fun toggleLike(postId: String): LikeResponse {
         val myUid = requireUid()
-        val ref = db().collection("posts").document(postId)
-        val snap = ref.get().await()
-        val current = stringList(snap, "likedBy")
-        val nowLiked = !current.contains(myUid)
+        val postRef = db().collection("posts").document(postId)
+        val likeRef = postRef.collection("likes").document(myUid)
+        val postSnap = postRef.get().await()
+        val likeSnap = likeRef.get().await()
+        val nowLiked = !likeSnap.exists()
         if (nowLiked) {
-            ref.update("likedBy", FieldValue.arrayUnion(myUid)).await()
-            val authorId = snap.getString("authorId").orEmpty()
+            likeRef.set(mapOf("userId" to myUid, "createdAt" to nowIso())).await()
+            val authorId = postSnap.getString("authorId").orEmpty()
             helper.notifyUser(authorId, "liked your post", "post", postId)
         } else {
-            ref.update("likedBy", FieldValue.arrayRemove(myUid)).await()
+            likeRef.delete().await()
         }
-        val count = if (nowLiked) (current.size + 1) else (current.size - 1).coerceAtLeast(0)
-        return LikeResponse(liked = nowLiked, likesCount = count)
+        val likesCount = runCatching { postRef.collection("likes").get().await().size() }.getOrElse {
+            val old = (postSnap.getLong("likeCount") ?: 0L).toInt()
+            if (nowLiked) old + 1 else (old - 1).coerceAtLeast(0)
+        }
+        runCatching {
+            postRef.update("likeCount", likesCount).await()
+        }
+        return LikeResponse(liked = nowLiked, likesCount = likesCount)
     }
 
-    override suspend fun toggleBookmark(postId: String): BookmarkResponse {
-        val myUid = requireUid()
-        val ref = db().collection("posts").document(postId)
-        val snap = ref.get().await()
-        val current = stringList(snap, "bookmarkedBy")
-        val nowSaved = !current.contains(myUid)
-        if (nowSaved) {
-            ref.update("bookmarkedBy", FieldValue.arrayUnion(myUid)).await()
-        } else {
-            ref.update("bookmarkedBy", FieldValue.arrayRemove(myUid)).await()
-        }
-        return BookmarkResponse(bookmarked = nowSaved)
-    }
+    override suspend fun toggleBookmark(postId: String): BookmarkResponse =
+        toggleBookmarkWithCollection(postId, "All")
 
     override suspend fun getComments(postId: String): CommentsResponse {
         requireUid()
@@ -702,7 +748,6 @@ class FirebasePicxoraRepository(
             "createdAtMillis" to now
         )
         commentRef.set(payload).await()
-        postRef.update("commentsCount", FieldValue.increment(1)).await()
 
         val authorId = postSnap.getString("authorId").orEmpty()
         helper.notifyUser(authorId, "commented: ${body.trim().take(40)}", "post", postId)
@@ -731,9 +776,7 @@ class FirebasePicxoraRepository(
     override suspend fun deleteComment(commentId: String, postId: String): DeleteResponse {
         requireUid()
         if (postId.isNotBlank()) {
-            val postRef = db().collection("posts").document(postId)
-            postRef.collection("comments").document(commentId).delete().await()
-            postRef.update("commentsCount", FieldValue.increment(-1)).await()
+            db().collection("posts").document(postId).collection("comments").document(commentId).delete().await()
         }
         return DeleteResponse(deleted = true)
     }
@@ -770,7 +813,10 @@ class FirebasePicxoraRepository(
         val groups = grouped.entries.sortedBy { if (it.key == myUid) 0 else 1 }.map { (uid, list) ->
             val first = list.first()
             val stories = list.map { d ->
-                val viewedBy = stringList(d, "viewedBy")
+                val viewsDocs = runCatching { d.reference.collection("views").get().await().documents }.getOrDefault(emptyList())
+                val viewedByLegacy = stringList(d, "viewedBy")
+                val isViewed = viewsDocs.any { it.id == myUid } || viewedByLegacy.contains(myUid)
+                val viewersCount = maxOf(viewsDocs.size, viewedByLegacy.size)
                 val stickerMap = d.get("interactiveSticker") as? Map<*, *>
                 val sticker = stickerMap?.let { m ->
                     val type = m["type"]?.toString().orEmpty()
@@ -783,27 +829,28 @@ class FirebasePicxoraRepository(
                         emoji = m["emoji"]?.toString() ?: "🔥"
                     )
                 }
+                val imgUrl = d.getString("imageUrl").orEmpty().ifBlank { d.getString("imageData").orEmpty() }
                 StoryDto(
                     id = d.id,
-                    imageUrl = d.getString("imageUrl").orEmpty(),
+                    imageUrl = imgUrl,
                     caption = d.getString("caption").orEmpty(),
                     createdAt = d.getString("createdAt").orEmpty(),
                     expiresAt = d.getString("expiresAt").orEmpty(),
-                    isViewed = viewedBy.contains(myUid),
+                    isViewed = isViewed,
                     audience = d.getString("audience") ?: "followers",
                     musicTitle = d.getString("musicTitle").orEmpty(),
                     musicArtist = d.getString("musicArtist").orEmpty(),
                     mention = d.getString("mention").orEmpty(),
                     sticker = sticker,
-                    viewersCount = viewedBy.size
+                    viewersCount = viewersCount
                 )
             }
             StoryGroupDto(
                 author = AuthorDto(
                     id = uid,
-                    username = first.getString("authorUsername").orEmpty(),
-                    fullName = first.getString("authorFullName").orEmpty(),
-                    avatarUrl = first.getString("authorAvatarUrl").orEmpty()
+                    username = first.getString("authorUsername").orEmpty().ifBlank { first.getString("authorName").orEmpty() },
+                    fullName = first.getString("authorFullName").orEmpty().ifBlank { first.getString("authorName").orEmpty() },
+                    avatarUrl = first.getString("authorAvatarUrl").orEmpty().ifBlank { first.getString("authorPhoto").orEmpty() }
                 ),
                 isOwn = uid == myUid,
                 hasUnseen = stories.any { !it.isViewed },
@@ -840,10 +887,13 @@ class FirebasePicxoraRepository(
 
         val payload = hashMapOf<String, Any>(
             "authorId" to myUid,
+            "authorName" to fullName,
             "authorUsername" to username,
             "authorFullName" to fullName,
+            "authorPhoto" to avatarUrl,
             "authorAvatarUrl" to avatarUrl,
             "imageUrl" to imageUrl,
+            "imageData" to imageUrl,
             "caption" to caption.trim(),
             "audience" to audience,
             "allowedCloseFriends" to if (audience == "close_friends") closeFriends else emptyList<String>(),
@@ -853,8 +903,7 @@ class FirebasePicxoraRepository(
             "createdAt" to createdAt,
             "createdAtMillis" to now,
             "expiresAt" to expiresAt,
-            "expiresAtMillis" to expires,
-            "viewedBy" to emptyList<String>()
+            "expiresAtMillis" to expires
         )
         if (sticker != null && sticker.type.isNotBlank()) {
             payload["interactiveSticker"] = hashMapOf(
@@ -901,10 +950,7 @@ class FirebasePicxoraRepository(
         helper.getStoryViewers(storyId)
 
     override suspend fun markStoryViewed(storyId: String): StoryViewResponse {
-        val myUid = requireUid()
-        db().collection("stories").document(storyId)
-            .update("viewedBy", FieldValue.arrayUnion(myUid))
-            .await()
+        helper.interactWithStory(storyId, "", null, "", null)
         return StoryViewResponse(viewed = true)
     }
 
@@ -928,15 +974,16 @@ class FirebasePicxoraRepository(
                     d.getString("fullName").orEmpty().lowercase().contains(q)
             }
         }
+        val myFollowing = myFollowingSet(myUid)
         val users = filtered.take(30).map { d ->
             val followers = stringList(d, "followers")
             UserSummaryDto(
                 id = d.id,
                 username = d.getString("username").orEmpty(),
-                fullName = d.getString("fullName").orEmpty(),
+                fullName = d.getString("fullName") ?: d.getString("displayName").orEmpty(),
                 bio = d.getString("bio").orEmpty(),
-                avatarUrl = d.getString("avatarUrl").orEmpty(),
-                isFollowing = followers.contains(myUid)
+                avatarUrl = d.getString("avatarUrl") ?: d.getString("photoURL").orEmpty(),
+                isFollowing = myFollowing.contains(d.id) || followers.contains(myUid)
             )
         }
         return UsersListResponse(users = users)
@@ -981,8 +1028,15 @@ class FirebasePicxoraRepository(
         val blocked = helper.blockedIdsFor(myUid)
         val isBlockedByMe = blocked.contains(userDoc.id)
         val isPrivate = userDoc.getBoolean("isPrivate") ?: false
-        val followers = stringList(userDoc, "followers")
-        val isFollowing = followers.contains(myUid)
+        val subFollowers = runCatching {
+            userDoc.reference.collection("followers").get().await().documents.map { it.id }
+        }.getOrDefault(emptyList())
+        val subFollowing = runCatching {
+            userDoc.reference.collection("following").get().await().documents.map { it.id }
+        }.getOrDefault(emptyList())
+        val allFollowers = (subFollowers + stringList(userDoc, "followers")).distinct()
+        val allFollowing = (subFollowing + stringList(userDoc, "following")).distinct()
+        val isFollowing = allFollowers.contains(myUid)
         val reqId = "${userDoc.id}_$myUid"
         val reqPending = if (userDoc.id != myUid && !isFollowing) {
             runCatching {
@@ -993,7 +1047,7 @@ class FirebasePicxoraRepository(
         }
 
         val visiblePosts = if (userDoc.id == myUid || !isPrivate || isFollowing) {
-            postDocs.map { docToPost(it, myUid) }
+            hydratePosts(postDocs, myUid)
         } else {
             emptyList()
         }
@@ -1004,7 +1058,10 @@ class FirebasePicxoraRepository(
                 myUid = myUid,
                 postsCount = postDocs.size,
                 followRequestPending = reqPending,
-                isBlockedByMe = isBlockedByMe
+                isBlockedByMe = isBlockedByMe,
+                followersCountOverride = allFollowers.size,
+                followingCountOverride = allFollowing.size,
+                isFollowingOverride = isFollowing
             ),
             posts = visiblePosts
         )
@@ -1050,13 +1107,15 @@ class FirebasePicxoraRepository(
 
         val updates = mapOf(
             "fullName" to fullName.trim(),
+            "displayName" to fullName.trim(),
             "bio" to bio.trim(),
             "website" to website.trim(),
             "pronouns" to pronouns.trim(),
             "gender" to gender.trim(),
             "isPrivate" to isPrivate,
             "preferredLang" to preferredLang,
-            "avatarUrl" to newAvatarUrl
+            "avatarUrl" to newAvatarUrl,
+            "photoURL" to newAvatarUrl
         )
         userRef.update(updates).await()
         val updatedDoc = userRef.get().await()
@@ -1070,8 +1129,11 @@ class FirebasePicxoraRepository(
         val targetRef = db().collection("users").document(userId)
         val myRef = db().collection("users").document(myUid)
         val targetDoc = targetRef.get().await()
-        val currentFollowers = stringList(targetDoc, "followers")
-        val currentlyFollowing = currentFollowers.contains(myUid)
+        val targetFollowerRef = targetRef.collection("followers").document(myUid)
+        val myFollowingRef = myRef.collection("following").document(userId)
+        val existingFollowers = runCatching { targetRef.collection("followers").get().await().documents.map { it.id } }
+            .getOrDefault(emptyList())
+        val currentlyFollowing = existingFollowers.contains(myUid) || stringList(targetDoc, "followers").contains(myUid)
 
         if (!currentlyFollowing && (targetDoc.getBoolean("isPrivate") == true)) {
             val reqId = "${userId}_$myUid"
@@ -1095,16 +1157,19 @@ class FirebasePicxoraRepository(
                 ).await()
                 helper.notifyUser(userId, "requested to follow you", "follow", myUid)
             }
-            return FollowResponse(following = false, followersCount = currentFollowers.size)
+            return FollowResponse(following = false, followersCount = existingFollowers.size)
         }
 
         val nowFollowing = !currentlyFollowing
+        val nowIsoStr = nowIso()
         val batch = db().batch()
         if (nowFollowing) {
-            batch.update(targetRef, "followers", FieldValue.arrayUnion(myUid))
+            batch.set(targetFollowerRef, mapOf("uid" to myUid, "createdAt" to nowIsoStr))
+            batch.set(myFollowingRef, mapOf("uid" to userId, "createdAt" to nowIsoStr))
             batch.update(myRef, "following", FieldValue.arrayUnion(userId))
         } else {
-            batch.update(targetRef, "followers", FieldValue.arrayRemove(myUid))
+            batch.delete(targetFollowerRef)
+            batch.delete(myFollowingRef)
             batch.update(myRef, "following", FieldValue.arrayRemove(userId))
         }
         batch.commit().await()
@@ -1112,7 +1177,7 @@ class FirebasePicxoraRepository(
             helper.notifyUser(userId, "started following you", "follow", myUid)
         }
 
-        val count = if (nowFollowing) (currentFollowers.size + 1) else (currentFollowers.size - 1).coerceAtLeast(0)
+        val count = if (nowFollowing) (existingFollowers.size + 1) else (existingFollowers.size - 1).coerceAtLeast(0)
         return FollowResponse(following = nowFollowing, followersCount = count)
     }
 
@@ -1124,18 +1189,21 @@ class FirebasePicxoraRepository(
 
     private suspend fun loadConnectionUsers(userId: String, field: String): UsersListResponse {
         val myUid = requireUid()
-        val doc = db().collection("users").document(userId).get().await()
-        val ids = stringList(doc, field)
+        val userRef = db().collection("users").document(userId)
+        val doc = userRef.get().await()
+        val subIds = runCatching { userRef.collection(field).get().await().documents.map { it.id } }.getOrDefault(emptyList())
+        val ids = (subIds + stringList(doc, field)).distinct()
+        val myFollowing = myFollowingSet(myUid)
         val users = ids.mapNotNull { id ->
             val uDoc = db().collection("users").document(id).get().await()
             if (!uDoc.exists()) null
             else UserSummaryDto(
                 id = uDoc.id,
                 username = uDoc.getString("username").orEmpty(),
-                fullName = uDoc.getString("fullName").orEmpty(),
+                fullName = uDoc.getString("fullName") ?: uDoc.getString("displayName").orEmpty(),
                 bio = uDoc.getString("bio").orEmpty(),
-                avatarUrl = uDoc.getString("avatarUrl").orEmpty(),
-                isFollowing = stringList(uDoc, "followers").contains(myUid)
+                avatarUrl = uDoc.getString("avatarUrl") ?: uDoc.getString("photoURL").orEmpty(),
+                isFollowing = myFollowing.contains(uDoc.id) || stringList(uDoc, "followers").contains(myUid)
             )
         }
         return UsersListResponse(users = users)
@@ -1176,8 +1244,8 @@ class FirebasePicxoraRepository(
                 partner = AuthorDto(
                     id = pDoc.id,
                     username = pDoc.getString("username").orEmpty(),
-                    fullName = pDoc.getString("fullName").orEmpty(),
-                    avatarUrl = pDoc.getString("avatarUrl").orEmpty(),
+                    fullName = pDoc.getString("fullName") ?: pDoc.getString("displayName").orEmpty(),
+                    avatarUrl = pDoc.getString("avatarUrl") ?: pDoc.getString("photoURL").orEmpty(),
                     isVerified = pDoc.getBoolean("isVerified") ?: false,
                     verifiedTier = pDoc.getString("verifiedTier").orEmpty()
                 ),
@@ -1200,8 +1268,8 @@ class FirebasePicxoraRepository(
         val partner = AuthorDto(
             id = pDoc.id,
             username = pDoc.getString("username").orEmpty(),
-            fullName = pDoc.getString("fullName").orEmpty(),
-            avatarUrl = pDoc.getString("avatarUrl").orEmpty(),
+            fullName = pDoc.getString("fullName") ?: pDoc.getString("displayName").orEmpty(),
+            avatarUrl = pDoc.getString("avatarUrl") ?: pDoc.getString("photoURL").orEmpty(),
             isVerified = pDoc.getBoolean("isVerified") ?: false,
             verifiedTier = pDoc.getString("verifiedTier").orEmpty()
         )
@@ -1233,11 +1301,11 @@ class FirebasePicxoraRepository(
                     id = m.id,
                     senderId = m.getString("senderId").orEmpty(),
                     receiverId = m.getString("receiverId").orEmpty(),
-                    body = m.getString("body").orEmpty(),
+                    body = m.getString("body") ?: m.getString("text").orEmpty(),
                     createdAt = m.getString("createdAt").orEmpty(),
-                    imageUrl = m.getString("imageUrl").orEmpty(),
-                    audioData = m.getString("audioData").orEmpty(),
-                    audioDurationSec = (m.getLong("audioDurationSec") ?: 0L).toInt(),
+                    imageUrl = m.getString("imageUrl") ?: m.getString("imageData").orEmpty(),
+                    audioData = m.getString("audioUrl") ?: m.getString("audioData").orEmpty(),
+                    audioDurationSec = (m.getLong("audioDurationSec") ?: m.getLong("durationSec") ?: 0L).toInt(),
                     replyToId = m.getString("replyToId").orEmpty(),
                     replyToSender = m.getString("replyToSender").orEmpty(),
                     replyToText = m.getString("replyToText").orEmpty(),
@@ -1288,7 +1356,12 @@ class FirebasePicxoraRepository(
     ): MessageSingleResponse {
         val myUid = requireUid()
         val text = body.trim()
-        val imageUrl = if (imageUri != null) helper.uploadScaledImage(imageUri, 640, 180_000) else ""
+        val imageUrl = if (imageUri != null) {
+            helper.uploadScaledImage(imageUri, maxDim = 1080, maxBytes = 180_000, prefix = "chat-img")
+        } else ""
+        val audioUrl = if (audioBase64.isNotBlank()) {
+            helper.uploadAudioToCloudflare(audioBase64, prefix = "chat-voice")
+        } else ""
         val now = System.currentTimeMillis()
         val createdAt = nowIso(now)
         val chatId = listOf(myUid, partnerId).sorted().joinToString("_")
@@ -1298,7 +1371,7 @@ class FirebasePicxoraRepository(
         val summaryText = when {
             text.isNotBlank() -> text
             imageUrl.isNotBlank() -> "Photo"
-            audioBase64.isNotBlank() -> "Voice message (${audioDurationSec}s)"
+            audioUrl.isNotBlank() -> "Voice message (${audioDurationSec}s)"
             sharedPost != null -> "Shared @${sharedPost.author.username}'s post"
             else -> "Message"
         }
@@ -1319,7 +1392,9 @@ class FirebasePicxoraRepository(
             "receiverId" to partnerId,
             "body" to text,
             "imageUrl" to imageUrl,
-            "audioData" to audioBase64,
+            "imageData" to imageUrl,
+            "audioData" to audioUrl,
+            "audioUrl" to audioUrl,
             "audioDurationSec" to audioDurationSec,
             "replyToId" to (replyTo?.id.orEmpty()),
             "replyToSender" to (replyTo?.replyToSender?.ifBlank { replyTo.senderId }.orEmpty()),
@@ -1342,7 +1417,7 @@ class FirebasePicxoraRepository(
                 body = text,
                 createdAt = createdAt,
                 imageUrl = imageUrl,
-                audioData = audioBase64,
+                audioData = audioUrl,
                 audioDurationSec = audioDurationSec,
                 replyToId = replyTo?.id.orEmpty(),
                 replyToSender = replyTo?.replyToSender.orEmpty(),
@@ -1395,9 +1470,19 @@ class FirebasePicxoraRepository(
         val isVanish = runCatching { ref.get().await().getBoolean("vanishMode") == true }.getOrDefault(false)
         if (!isVanish) return
         runCatching {
-            val docs = ref.collection("messages").whereEqualTo("seen", true).get().await().documents
+            val docs = ref.collection("messages")
+                .whereEqualTo("seen", true)
+                .get()
+                .await()
+                .documents
             val batch = db().batch()
-            docs.take(40).forEach { batch.delete(it.reference) }
+            docs.take(40).forEach { m ->
+                if (m.getString("senderId") == myUid) {
+                    batch.delete(m.reference)
+                } else {
+                    batch.update(m.reference, "hiddenFor", FieldValue.arrayUnion(myUid))
+                }
+            }
             if (docs.isNotEmpty()) batch.commit().await()
         }
     }
