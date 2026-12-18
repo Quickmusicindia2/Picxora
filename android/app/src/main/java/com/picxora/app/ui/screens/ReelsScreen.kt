@@ -15,8 +15,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -62,13 +64,16 @@ fun ReelsScreen(
     onOpenComments: (PostDto) -> Unit,
     onCloseComments: () -> Unit,
     onAddComment: (String) -> Unit,
-    onDeleteComment: (String) -> Unit
+    onDeleteComment: (String) -> Unit,
+    onRefreshWithScope: (String) -> Unit = { onRefresh() },
+    onShareClick: ((PostDto) -> Unit)? = null
 ) {
     val strings = LocalStrings.current
     val reels = uiState.reelsPosts
+    var reelsScope by remember { mutableStateOf("discover") }
 
-    LaunchedEffect(Unit) {
-        onRefresh()
+    LaunchedEffect(reelsScope) {
+        onRefreshWithScope(reelsScope)
     }
 
     if (uiState.commentsState.post != null) {
@@ -239,7 +244,24 @@ fun ReelsScreen(
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (onShareClick != null) {
                                 IconButton(
+                                    onClick = { onShareClick(post) },
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.35f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.Send,
+                                        contentDescription = "Share",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+
+                            IconButton(
                                     onClick = { onLikeToggle(post) },
                                     modifier = Modifier
                                         .size(46.dp)
@@ -254,16 +276,35 @@ fun ReelsScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = post.likesCount.toString(),
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                if (!post.hideLikeCount) {
+                                    Text(
+                                        text = post.likesCount.toString(),
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (onShareClick != null) {
                                 IconButton(
+                                    onClick = { onShareClick(post) },
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.35f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.Send,
+                                        contentDescription = "Share",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+
+                            IconButton(
                                     onClick = { onOpenComments(post) },
                                     modifier = Modifier
                                         .size(46.dp)
@@ -284,6 +325,23 @@ fun ReelsScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                            }
+
+                            if (onShareClick != null) {
+                                IconButton(
+                                    onClick = { onShareClick(post) },
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.35f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.Send,
+                                        contentDescription = "Share",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
 
                             IconButton(
@@ -347,6 +405,26 @@ fun ReelsScreen(
                                 )
                             }
 
+                            if (post.musicTitle.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MusicNote,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "${post.musicTitle} · ${post.musicArtist}".trim(' ', '·'),
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
                             val relTime = formatRelativeTime(post.createdAt, strings)
                             if (relTime.isNotBlank()) {
                                 Text(
@@ -370,12 +448,35 @@ fun ReelsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = strings.reelsTab,
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = strings.reelsTab,
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("discover" to "For You", "following" to "Friends").forEach { (key, label) ->
+                        val active = reelsScope == key
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) Color.White.copy(alpha = 0.25f) else Color.Black.copy(alpha = 0.35f),
+                            modifier = Modifier.clickable { reelsScope = key }
+                        ) {
+                            Text(
+                                text = label,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
             IconButton(onClick = onCreatePostClick) {
                 Icon(
                     imageVector = Icons.Outlined.AddBox,

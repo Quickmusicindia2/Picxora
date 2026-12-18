@@ -31,11 +31,16 @@ fun EditProfileScreen(
     error: String?,
     resolveUrl: (String) -> String,
     onBackClick: () -> Unit,
-    onSaveClick: (fullName: String, bio: String, lang: AppLanguage, avatarUri: Uri?) -> Unit
+    onSaveClick: (fullName: String, bio: String, lang: AppLanguage, avatarUri: Uri?) -> Unit,
+    onSaveExtendedClick: ((fullName: String, bio: String, website: String, pronouns: String, gender: String, isPrivate: Boolean, lang: AppLanguage, avatarUri: Uri?) -> Unit)? = null
 ) {
     val strings = LocalStrings.current
     var fullName by remember(user.id) { mutableStateOf(user.fullName) }
     var bio by remember(user.id) { mutableStateOf(user.bio) }
+    var website by remember(user.id) { mutableStateOf(user.website) }
+    var pronouns by remember(user.id) { mutableStateOf(user.pronouns) }
+    var gender by remember(user.id) { mutableStateOf(user.gender) }
+    var isPrivate by remember(user.id) { mutableStateOf(user.isPrivate) }
     var selectedLang by remember(currentLanguage) { mutableStateOf(currentLanguage) }
     var selectedAvatarUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -100,6 +105,58 @@ fun EditProfileScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            OutlinedTextField(
+                value = pronouns,
+                onValueChange = { pronouns = it },
+                label = { Text("Pronouns (e.g. he/him, she/her)") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = gender,
+                onValueChange = { gender = it },
+                label = { Text("Gender (optional)") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = website,
+                onValueChange = { website = it },
+                label = { Text("Website / Link") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Private Account", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Only approved followers can view your posts and highlights",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(checked = isPrivate, onCheckedChange = { isPrivate = it })
+                }
+            }
+
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = strings.languageLabel,
@@ -137,7 +194,13 @@ fun EditProfileScreen(
 
             PicxoraGradientButton(
                 text = strings.save,
-                onClick = { onSaveClick(fullName, bio, selectedLang, selectedAvatarUri) },
+                onClick = {
+                    if (onSaveExtendedClick != null) {
+                        onSaveExtendedClick(fullName, bio, website, pronouns, gender, isPrivate, selectedLang, selectedAvatarUri)
+                    } else {
+                        onSaveClick(fullName, bio, selectedLang, selectedAvatarUri)
+                    }
+                },
                 enabled = !isSaving && fullName.isNotBlank(),
                 isLoading = isSaving,
                 modifier = Modifier.fillMaxWidth()

@@ -1,37 +1,52 @@
 package com.picxora.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.picxora.app.data.local.AppLanguage
 import com.picxora.app.data.local.ImageCompressor
+import com.picxora.app.data.model.HighlightDto
 import com.picxora.app.data.model.PostDto
 import com.picxora.app.i18n.LocalStrings
-import com.picxora.app.ui.components.LanguageSelectorChip
 import com.picxora.app.ui.components.PicxoraGradientButton
 import com.picxora.app.ui.components.UserAvatar
+import com.picxora.app.ui.components.VerifiedBadge
 import com.picxora.app.viewmodel.ProfileUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,13 +70,170 @@ fun ProfileScreen(
     onDeletePost: (PostDto) -> Unit,
     onLogoutClick: () -> Unit,
     onRetry: () -> Unit,
-    onCreatePostClick: () -> Unit = {}
+    onCreatePostClick: () -> Unit = {},
+    myCloseFriendsUids: List<String> = emptyList(),
+    myFavoriteUids: List<String> = emptyList(),
+    onToggleCloseFriend: (String) -> Unit = {},
+    onToggleFavoriteUser: (String) -> Unit = {},
+    onToggleBlockUser: () -> Unit = {},
+    onUnarchivePost: (PostDto) -> Unit = {},
+    onLoadInsights: () -> Unit = {},
+    onDeleteHighlight: (String) -> Unit = {}
 ) {
     val strings = LocalStrings.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedSavedCollection by remember { mutableStateOf("All") }
     var previewPost by remember { mutableStateOf<PostDto?>(null) }
+    var activeHighlight by remember { mutableStateOf<HighlightDto?>(null) }
+    var showArchiveDialog by remember { mutableStateOf(false) }
+    var showInsightsDialog by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
 
     val user = uiState.user
+
+    activeHighlight?.let { hl ->
+        AlertDialog(
+            onDismissRequest = { activeHighlight = null },
+            title = { Text(hl.title, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val first = hl.items.firstOrNull()
+                    if (first != null) {
+                        AsyncImage(
+                            model = ImageCompressor.toCoilModel(resolveUrl(first.imageUrl)),
+                            contentDescription = hl.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.85f)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        if (first.caption.isNotBlank()) {
+                            Text(first.caption, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    } else {
+                        Text("No stories in this highlight yet.")
+                    }
+                }
+            },
+            dismissButton = if (user?.isOwnProfile == true) {
+                {
+                    TextButton(
+                        onClick = {
+                            onDeleteHighlight(hl.id)
+                            activeHighlight = null
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) { Text(strings.deletePost) }
+                }
+            } else null,
+            confirmButton = {
+                TextButton(onClick = { activeHighlight = null }) { Text(strings.closeBtn) }
+            }
+        )
+    }
+
+    if (showArchiveDialog) {
+        AlertDialog(
+            onDismissRequest = { showArchiveDialog = false },
+            title = { Text("Archived Posts", fontWeight = FontWeight.Bold) },
+            text = {
+                if (uiState.archivedPosts.isEmpty()) {
+                    Text("No archived posts yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(uiState.archivedPosts, key = { it.id }) { arch ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AsyncImage(
+                                    model = ImageCompressor.toCoilModel(resolveUrl(arch.imageUrl)),
+                                    contentDescription = arch.caption,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = arch.caption.ifBlank { "Archived post" },
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1
+                                )
+                                TextButton(onClick = { onUnarchivePost(arch) }) {
+                                    Text("Restore")
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showArchiveDialog = false }) { Text(strings.closeBtn) }
+            }
+        )
+    }
+
+    if (showInsightsDialog) {
+        val ins = uiState.insights
+        AlertDialog(
+            onDismissRequest = { showInsightsDialog = false },
+            title = { Text("Profile Insights", fontWeight = FontWeight.Bold) },
+            text = {
+                if (ins == null) {
+                    CircularProgressIndicator()
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Estimated Reach: ${ins.estimatedReach}", fontWeight = FontWeight.Bold)
+                        Text("Posts: ${ins.postsCount}  ·  Reels: ${ins.reelsCount}")
+                        Text("Total Likes: ${ins.totalLikes}  ·  Comments: ${ins.totalComments}")
+                        Text("Followers: ${ins.followersCount}  ·  Close Friends: ${ins.closeFriendsCount}")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInsightsDialog = false }) { Text(strings.closeBtn) }
+            }
+        )
+    }
+
+    if (showQrDialog && user != null) {
+        AlertDialog(
+            onDismissRequest = { showQrDialog = false },
+            title = { Text("Profile QR / Nametag", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.size(150.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.QrCode2,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(96.dp)
+                            )
+                        }
+                    }
+                    Text("@${user.username}", fontWeight = FontWeight.Bold)
+                    Text("Scan or share @${user.username} to follow on Picxora", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQrDialog = false }) { Text(strings.closeBtn) }
+            }
+        )
+    }
 
     previewPost?.let { post ->
         AlertDialog(
@@ -209,10 +381,13 @@ fun ProfileScreen(
                 }
             }
             user != null -> {
-                val displayedPosts = if (selectedTab == 1 && user.isOwnProfile) {
-                    uiState.savedPosts
-                } else {
-                    uiState.posts
+                val displayedPosts = when {
+                    selectedTab == 2 && user.isOwnProfile -> {
+                        if (selectedSavedCollection == "All") uiState.savedPosts
+                        else uiState.savedPosts.filter { it.collectionName.equals(selectedSavedCollection, ignoreCase = true) }
+                    }
+                    selectedTab == 1 -> uiState.posts.filter { it.isReel }
+                    else -> uiState.posts
                 }
 
                 LazyVerticalGrid(
@@ -257,16 +432,46 @@ fun ProfileScreen(
                             }
 
                             Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = user.fullName,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = user.fullName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                VerifiedBadge(isVerified = user.isVerified, verifiedTier = user.verifiedTier)
+                                if (user.pronouns.isNotBlank()) {
+                                    Text(
+                                        text = user.pronouns,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (user.isPrivate) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = "Private",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
                             if (user.bio.isNotBlank()) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = user.bio,
                                     style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            if (user.website.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = user.website,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
 
@@ -297,7 +502,42 @@ fun ProfileScreen(
                                         Text(strings.settingsTitle)
                                     }
                                 }
+                                Spacer(Modifier.height(8.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    item {
+                                        AssistChip(
+                                            onClick = {
+                                                onLoadInsights()
+                                                showInsightsDialog = true
+                                            },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                            label = { Text("Insights") }
+                                        )
+                                    }
+                                    item {
+                                        AssistChip(
+                                            onClick = { showArchiveDialog = true },
+                                            leadingIcon = {
+                                                Icon(Icons.Outlined.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                            label = { Text("Archive (${uiState.archivedPosts.size})") }
+                                        )
+                                    }
+                                    item {
+                                        AssistChip(
+                                            onClick = { showQrDialog = true },
+                                            leadingIcon = {
+                                                Icon(Icons.Outlined.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                            label = { Text("QR Card") }
+                                        )
+                                    }
+                                }
                             } else {
+                                val isCf = myCloseFriendsUids.contains(user.id)
+                                val isFav = myFavoriteUids.contains(user.id)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -309,6 +549,14 @@ fun ProfileScreen(
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Text(strings.following)
+                                        }
+                                    } else if (user.followRequestPending) {
+                                        OutlinedButton(
+                                            onClick = onToggleFollow,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Requested")
                                         }
                                     } else {
                                         PicxoraGradientButton(
@@ -327,6 +575,78 @@ fun ProfileScreen(
                                         Text(strings.messageBtn)
                                     }
                                 }
+                                Spacer(Modifier.height(8.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    item {
+                                        FilterChip(
+                                            selected = isCf,
+                                            onClick = { onToggleCloseFriend(user.id) },
+                                            label = { Text(if (isCf) "Close Friend ✓" else "+ Close Friend") }
+                                        )
+                                    }
+                                    item {
+                                        FilterChip(
+                                            selected = isFav,
+                                            onClick = { onToggleFavoriteUser(user.id) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    if (isFav) Icons.Default.Star else Icons.Outlined.StarBorder,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            label = { Text("Favorite") }
+                                        )
+                                    }
+                                    item {
+                                        AssistChip(
+                                            onClick = onToggleBlockUser,
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                            label = { Text(if (user.isBlockedByMe) "Unblock" else "Block") }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (uiState.highlights.isNotEmpty() && (user.isOwnProfile || !user.isPrivate || user.isFollowing)) {
+                                Spacer(Modifier.height(10.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    items(uiState.highlights, key = { it.id }) { hl ->
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier
+                                                .width(66.dp)
+                                                .clickable { activeHighlight = hl }
+                                        ) {
+                                            val thumb = hl.items.firstOrNull()?.imageUrl.orEmpty()
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(56.dp)
+                                                    .clip(CircleShape)
+                                                    .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                                    .padding(3.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (thumb.isNotBlank()) {
+                                                    AsyncImage(
+                                                        model = ImageCompressor.toCoilModel(resolveUrl(thumb)),
+                                                        contentDescription = hl.title,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                } else {
+                                                    Icon(Icons.Outlined.Collections, contentDescription = null)
+                                                }
+                                            }
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(hl.title, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                        }
+                                    }
+                                }
                             }
 
                             Spacer(Modifier.height(12.dp))
@@ -338,25 +658,33 @@ fun ProfileScreen(
                                     Tab(
                                         selected = selectedTab == 0,
                                         onClick = { selectedTab = 0 },
-                                        icon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.GridOn,
-                                                contentDescription = strings.posts
-                                            )
-                                        },
+                                        icon = { Icon(Icons.Outlined.GridOn, contentDescription = strings.posts) },
                                         text = { Text(strings.posts) }
                                     )
                                     Tab(
                                         selected = selectedTab == 1,
                                         onClick = { selectedTab = 1 },
-                                        icon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.BookmarkBorder,
-                                                contentDescription = strings.savedTab
-                                            )
-                                        },
+                                        icon = { Icon(Icons.Outlined.SmartDisplay, contentDescription = strings.reelsTab) },
+                                        text = { Text(strings.reelsTab) }
+                                    )
+                                    Tab(
+                                        selected = selectedTab == 2,
+                                        onClick = { selectedTab = 2 },
+                                        icon = { Icon(Icons.Outlined.BookmarkBorder, contentDescription = strings.savedTab) },
                                         text = { Text(strings.savedTab) }
                                     )
+                                }
+                                if (selectedTab == 2 && uiState.savedCollections.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(uiState.savedCollections) { col ->
+                                            FilterChip(
+                                                selected = selectedSavedCollection == col,
+                                                onClick = { selectedSavedCollection = col },
+                                                label = { Text(col) }
+                                            )
+                                        }
+                                    }
                                 }
                             } else {
                                 HorizontalDivider()
@@ -364,7 +692,25 @@ fun ProfileScreen(
                         }
                     }
 
-                    if (displayedPosts.isEmpty()) {
+                    if (!user.isOwnProfile && user.isPrivate && !user.isFollowing) {
+                        item(span = { GridItemSpan(3) }) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(36.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(34.dp))
+                                Text("This account is private", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Follow @${user.username} to see their photos and reels.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else if (displayedPosts.isEmpty()) {
                         item(span = { GridItemSpan(3) }) {
                             Box(
                                 modifier = Modifier
@@ -373,21 +719,46 @@ fun ProfileScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (selectedTab == 1) strings.noSavedYet else strings.noPostsYet,
+                                    text = if (selectedTab == 2) strings.noSavedYet else strings.noPostsYet,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     } else {
-                        items(displayedPosts, key = { it.id }) { post ->
-                            AsyncImage(
-                                model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
-                                contentDescription = post.caption,
-                                contentScale = ContentScale.Crop,
+                        items(displayedPosts, key = { "${selectedTab}_${it.id}" }) { post ->
+                            Box(
                                 modifier = Modifier
                                     .aspectRatio(1f)
                                     .clickable { previewPost = post }
-                            )
+                            ) {
+                                AsyncImage(
+                                    model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
+                                    contentDescription = post.caption,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                if (post.isPinned) {
+                                    Icon(
+                                        imageVector = Icons.Default.PushPin,
+                                        contentDescription = "Pinned",
+                                        tint = Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(16.dp)
+                                    )
+                                } else if (post.mediaList.size > 1) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Collections,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

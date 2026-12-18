@@ -32,16 +32,24 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.picxora.app.R
 import com.picxora.app.data.local.AppLanguage
+import com.picxora.app.data.model.FollowRequestDto
+import com.picxora.app.data.model.LiveStreamDto
 import com.picxora.app.data.model.PostDto
+import com.picxora.app.data.model.StoryDto
 import com.picxora.app.data.model.StoryGroupDto
+import com.picxora.app.data.model.StoryStickerDto
 import com.picxora.app.data.model.UserDto
+import com.picxora.app.data.model.UserSummaryDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.CommentsBottomSheet
 import com.picxora.app.ui.components.LanguageSelectorChip
+import com.picxora.app.ui.components.NotificationsBottomSheet
 import com.picxora.app.ui.components.PicxoraGradientButton
 import com.picxora.app.ui.components.PostCard
 import com.picxora.app.ui.components.StoryBar
+import com.picxora.app.ui.components.StoryComposerDialog
 import com.picxora.app.ui.components.StoryViewerDialog
+import com.picxora.app.ui.components.UserAvatar
 import com.picxora.app.ui.theme.PicxoraBrandGradient
 import com.picxora.app.viewmodel.FeedUiState
 
@@ -67,21 +75,43 @@ fun FeedScreen(
     onOpenComments: (PostDto) -> Unit,
     onCloseComments: () -> Unit,
     onAddComment: (String) -> Unit,
-    onDeleteComment: (String) -> Unit
+    onDeleteComment: (String) -> Unit,
+    onReplyComment: (String, String, String) -> Unit = { _, _, _ -> },
+    onPinComment: (String) -> Unit = {},
+    onHashtagClick: (String) -> Unit = {},
+    onEditPost: (PostDto, String, String) -> Unit = { _, _, _ -> },
+    onPinPost: (PostDto) -> Unit = {},
+    onArchivePost: (PostDto) -> Unit = {},
+    onToggleHideCounts: (PostDto) -> Unit = {},
+    onSaveToCollection: (PostDto, String) -> Unit = { _, _ -> },
+    onReportPost: (PostDto, String) -> Unit = { _, _ -> },
+    shareTargets: List<UserSummaryDto> = emptyList(),
+    onSharePostToUser: (String, PostDto) -> Unit = { _, _ -> },
+    onLoadNotifications: (Boolean) -> Unit = {},
+    onAcceptFollowRequest: (FollowRequestDto) -> Unit = {},
+    onDeclineFollowRequest: (String) -> Unit = {},
+    onInteractStory: (String, String, Int?, String, Int?) -> Unit = { _, _, _, _, _ -> },
+    onOpenStoryViewers: (String) -> Unit = {},
+    onReplyStoryDm: (String, String) -> Unit = { _, _ -> },
+    onAddToHighlight: (String, StoryDto) -> Unit = { _, _ -> },
+    onUploadRichStory: (Uri, String, String, String, String, StoryStickerDto?, () -> Unit) -> Unit = { u, c, _, _, _, _, d ->
+        onUploadStory(u, c, d)
+    },
+    onWatchLiveStream: (LiveStreamDto) -> Unit = {},
+    onClearStatusBanner: () -> Unit = {}
 ) {
     val strings = LocalStrings.current
     val currentUserId = currentUser.id
     var activeStoryGroup by remember { mutableStateOf<StoryGroupDto?>(null) }
     var pendingStoryUri by remember { mutableStateOf<Uri?>(null) }
-    var storyCaption by remember { mutableStateOf("") }
     var showNotificationsSheet by remember { mutableStateOf(false) }
+    var shareTargetPost by remember { mutableStateOf<PostDto?>(null) }
 
     val storyPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             pendingStoryUri = uri
-            storyCaption = ""
         }
     }
 
@@ -96,51 +126,25 @@ fun FeedScreen(
             resolveUrl = resolveUrl,
             onViewed = onMarkStoryViewed,
             onDelete = onDeleteStory,
-            onDismiss = { activeStoryGroup = null }
+            onDismiss = { activeStoryGroup = null },
+            storyViewers = uiState.activeStoryViewers,
+            isLoadingViewers = uiState.isLoadingStoryViewers,
+            onLoadViewers = onOpenStoryViewers,
+            onInteract = onInteractStory,
+            onReplyDm = onReplyStoryDm,
+            onAddToHighlight = onAddToHighlight
         )
     }
 
     pendingStoryUri?.let { uri ->
-        AlertDialog(
-            onDismissRequest = { if (!uiState.isUploadingStory) pendingStoryUri = null },
-            title = { Text(strings.addStoryTitle, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AsyncImage(
-                        model = uri,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                    OutlinedTextField(
-                        value = storyCaption,
-                        onValueChange = { storyCaption = it },
-                        placeholder = { Text(strings.storyCaptionHint) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+        StoryComposerDialog(
+            imageUri = uri,
+            isUploading = uiState.isUploadingStory,
+            onDismiss = { pendingStoryUri = null },
+            onShare = { cap, aud, music, mention, sticker ->
+                onUploadRichStory(uri, cap, aud, music, mention, sticker) {
+                    pendingStoryUri = null
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onUploadStory(uri, storyCaption) {
-                            pendingStoryUri = null
-                        }
-                    },
-                    enabled = !uiState.isUploadingStory
-                ) {
-                    Text(if (uiState.isUploadingStory) strings.uploading else strings.shareStory)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { pendingStoryUri = null },
-                    enabled = !uiState.isUploadingStory
-                ) { Text(strings.cancel) }
             }
         )
     }
@@ -158,58 +162,63 @@ fun FeedScreen(
             onAuthorClick = { username ->
                 onCloseComments()
                 onAuthorClick(username)
+            },
+            onReplyComment = onReplyComment,
+            onPinComment = onPinComment
+        )
+    }
+
+    shareTargetPost?.let { targetPost ->
+        AlertDialog(
+            onDismissRequest = { shareTargetPost = null },
+            title = { Text("Share to Chat", fontWeight = FontWeight.Bold) },
+            text = {
+                if (shareTargets.isEmpty()) {
+                    Text("No users available yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shareTargets.filter { it.id != currentUserId }.take(8).forEach { person ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        onSharePostToUser(person.id, targetPost)
+                                        shareTargetPost = null
+                                    }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                UserAvatar(
+                                    imageUrl = resolveUrl(person.avatarUrl),
+                                    fallbackName = person.fullName,
+                                    size = 36.dp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text("@${person.username}", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { shareTargetPost = null }) { Text(strings.cancel) }
             }
         )
     }
 
     if (showNotificationsSheet) {
-        ModalBottomSheet(onDismissRequest = { showNotificationsSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .padding(bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = strings.notificationsTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_notifications_bell),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Text(
-                    text = strings.noNotificationsYet,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                OutlinedButton(
-                    onClick = {
-                        showNotificationsSheet = false
-                        onRefresh()
-                    },
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(strings.retry)
-                }
-            }
-        }
+        NotificationsBottomSheet(
+            notifications = uiState.notifications,
+            followRequests = uiState.followRequests,
+            isLoading = uiState.isLoadingNotifications,
+            resolveUrl = resolveUrl,
+            onDismiss = { showNotificationsSheet = false },
+            onRefresh = { onLoadNotifications(true) },
+            onAcceptRequest = onAcceptFollowRequest,
+            onDeclineRequest = onDeclineFollowRequest,
+            onAuthorClick = onAuthorClick
+        )
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -251,12 +260,25 @@ fun FeedScreen(
                         modifier = Modifier.size(25.dp)
                     )
                 }
-                IconButton(onClick = { showNotificationsSheet = true }) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_notifications_bell),
-                        contentDescription = strings.notificationsTitle,
-                        modifier = Modifier.size(24.dp)
-                    )
+                IconButton(onClick = {
+                    onLoadNotifications(true)
+                    showNotificationsSheet = true
+                }) {
+                    BadgedBox(
+                        badge = {
+                            if (uiState.unreadNotificationsCount > 0) {
+                                Badge {
+                                    Text(uiState.unreadNotificationsCount.coerceAtMost(99).toString())
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_notifications_bell),
+                            contentDescription = strings.notificationsTitle,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
         )
@@ -270,7 +292,9 @@ fun FeedScreen(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             },
-            onStoryGroupClick = { group -> activeStoryGroup = group }
+            onStoryGroupClick = { group -> activeStoryGroup = group },
+            liveStreams = uiState.activeLiveStreams,
+            onLiveStreamClick = onWatchLiveStream
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
@@ -363,7 +387,15 @@ fun FeedScreen(
                                 onLikeToggle = onLikeToggle,
                                 onBookmarkToggle = onBookmarkToggle,
                                 onCommentClick = onOpenComments,
-                                onDeleteClick = onDeletePost
+                                onDeleteClick = onDeletePost,
+                                onShareClick = { shareTargetPost = it },
+                                onHashtagClick = onHashtagClick,
+                                onEditPostClick = onEditPost,
+                                onPinPostClick = onPinPost,
+                                onArchivePostClick = onArchivePost,
+                                onToggleHideCountsClick = onToggleHideCounts,
+                                onSaveToCollectionClick = onSaveToCollection,
+                                onReportPostClick = onReportPost
                             )
                         }
                     }

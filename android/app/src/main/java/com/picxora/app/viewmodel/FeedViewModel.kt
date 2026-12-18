@@ -5,8 +5,15 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.picxora.app.PicxoraApp
+import com.picxora.app.data.model.FollowRequestDto
+import com.picxora.app.data.model.HighlightItemDto
+import com.picxora.app.data.model.LiveStreamDto
+import com.picxora.app.data.model.NotificationDto
 import com.picxora.app.data.model.PostDto
+import com.picxora.app.data.model.StoryDto
 import com.picxora.app.data.model.StoryGroupDto
+import com.picxora.app.data.model.StoryStickerDto
+import com.picxora.app.data.model.StoryViewerDto
 import com.picxora.app.data.remote.readableError
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +26,15 @@ data class FeedUiState(
     val posts: List<PostDto> = emptyList(),
     val reelsPosts: List<PostDto> = emptyList(),
     val storyGroups: List<StoryGroupDto> = emptyList(),
+    val activeLiveStreams: List<LiveStreamDto> = emptyList(),
+    val notifications: List<NotificationDto> = emptyList(),
+    val followRequests: List<FollowRequestDto> = emptyList(),
+    val unreadNotificationsCount: Int = 0,
+    val isLoadingNotifications: Boolean = false,
+    val activeStoryViewers: List<StoryViewerDto> = emptyList(),
+    val isLoadingStoryViewers: Boolean = false,
+    val savedCollections: List<String> = listOf("All", "Favorites"),
+    val statusBanner: String? = null,
     val scope: String = "discover",
     val isLoading: Boolean = false,
     val isLoadingReels: Boolean = false,
@@ -49,8 +65,15 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                 val repo = app.repository()
                 val feedDeferred = async { repo.getFeed(scope = _uiState.value.scope) }
                 val storiesDeferred = async { runCatching { repo.getStories() }.getOrNull() }
-                feedDeferred.await() to storiesDeferred.await()
-            }.onSuccess { (feedRes, storiesRes) ->
+                val liveDeferred = async { runCatching { repo.getActiveLiveStreams() }.getOrDefault(emptyList()) }
+                val notifDeferred = async { runCatching { repo.getNotifications() }.getOrDefault(emptyList()) }
+                val reqDeferred = async { runCatching { repo.getFollowRequests() }.getOrDefault(emptyList()) }
+                Triple(feedDeferred.await(), storiesDeferred.await(), liveDeferred.await()) to
+                    (notifDeferred.await() to reqDeferred.await())
+            }.onSuccess { (mainRes, alertRes) ->
+                val (feedRes, storiesRes, liveStreams) = mainRes
+                val (notifs, reqs) = alertRes
+                val unread = notifs.count { !it.read } + reqs.size
                 _uiState.update {
                     it.copy(
                         posts = feedRes.posts,
@@ -60,6 +83,10 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                             it.reelsPosts
                         },
                         storyGroups = storiesRes?.groups ?: it.storyGroups,
+                        activeLiveStreams = liveStreams,
+                        notifications = notifs,
+                        followRequests = reqs,
+                        unreadNotificationsCount = unread,
                         isLoading = false
                     )
                 }
@@ -71,11 +98,11 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun loadReels() {
+    fun loadReels(scope: String = "discover") {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingReels = true) }
             runCatching {
-                app.repository().getFeed(scope = "discover")
+                app.repository().getReels(scope = scope)
             }.onSuccess { res ->
                 _uiState.update { it.copy(reelsPosts = res.posts, isLoadingReels = false) }
             }.onFailure {
@@ -85,16 +112,232 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun uploadStory(uri: Uri, caption: String, onDone: () -> Unit = {}) {
+        uploadRichStory(uri, caption, onDone = onDone)
+    }
+
+    fun uploadRichStory(
+        uri: Uri,
+        caption: String,
+        audience: String = "followers",
+        musicTitle: String = "",
+        musicArtist: String = "",
+        mention: String = "",
+        sticker: StoryStickerDto? = null,
+        onDone: () -> Unit = {}
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isUploadingStory = true) }
             runCatching {
-                app.repository().createStory(uri, caption.trim())
+                app.repository().createRichStory(
+                    imageUri = uri,
+                    caption = caption.trim(),
+                    audience = audience,
+                    musicTitle = musicTitle,
+                    musicArtist = musicArtist,
+                    mention = mention,
+                    sticker = sticker
+                )
             }.onSuccess {
                 _uiState.update { it.copy(isUploadingStory = false) }
                 loadStoriesOnly()
                 onDone()
             }.onFailure {
                 _uiState.update { it.copy(isUploadingStory = false) }
+            }
+        }
+    }
+
+    fun loadNotifications(markRead: Boolean = false) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingNotifications = true) }
+            runCatching {
+                val repo = app.repository()
+                val notifs = repo.getNotifications()
+                val reqs = repo.getFollowRequests()
+                if (markRead) repo.markAllNotificationsRead()
+                notifs to reqs
+            }.onSuccess { (notifs, reqs) ->
+                _uiState.update {
+                    it.copy(
+                        notifications = if (markRead) notifs.map { n -> n.copy(read = true) } else notifs,
+                        followRequests = reqs,
+                        unreadNotificationsCount = if (markRead) reqs.size else (notifs.count { n -> !n.read } + reqs.size),
+                        isLoadingNotifications = false
+                    )
+                }
+            }.onFailure {
+                _uiState.update { it.copy(isLoadingNotifications = false) }
+            }
+        }
+    }
+
+    fun acceptFollowRequest(req: FollowRequestDto) {
+        viewModelScope.launch {
+            runCatching { app.repository().acceptFollowRequest(req) }
+                .onSuccess {
+                    _uiState.update {
+                        val remaining = it.followRequests.filterNot { r -> r.id == req.id }
+                        it.copy(
+                            followRequests = remaining,
+                            unreadNotificationsCount = it.notifications.count { n -> !n.read } + remaining.size
+                        )
+                    }
+                }
+        }
+    }
+
+    fun declineFollowRequest(reqId: String) {
+        viewModelScope.launch {
+            runCatching { app.repository().declineFollowRequest(reqId) }
+                .onSuccess {
+                    _uiState.update {
+                        val remaining = it.followRequests.filterNot { r -> r.id == reqId }
+                        it.copy(
+                            followRequests = remaining,
+                            unreadNotificationsCount = it.notifications.count { n -> !n.read } + remaining.size
+                        )
+                    }
+                }
+        }
+    }
+
+    fun interactWithStory(
+        storyId: String,
+        reaction: String = "",
+        voteIdx: Int? = null,
+        questionReply: String = "",
+        sliderValue: Int? = null
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                app.repository().interactWithStory(storyId, reaction, voteIdx, questionReply, sliderValue)
+            }.onSuccess {
+                _uiState.update { it.copy(statusBanner = "Response recorded") }
+            }
+        }
+    }
+
+    fun loadStoryViewers(storyId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingStoryViewers = true) }
+            runCatching {
+                app.repository().getStoryViewers(storyId)
+            }.onSuccess { list ->
+                _uiState.update { it.copy(activeStoryViewers = list, isLoadingStoryViewers = false) }
+            }.onFailure {
+                _uiState.update { it.copy(isLoadingStoryViewers = false) }
+            }
+        }
+    }
+
+    fun createHighlightFromStory(title: String, story: StoryDto) {
+        viewModelScope.launch {
+            runCatching {
+                app.repository().createHighlight(
+                    title = title,
+                    item = HighlightItemDto(
+                        id = story.id,
+                        imageUrl = story.imageUrl,
+                        caption = story.caption
+                    )
+                )
+            }.onSuccess {
+                _uiState.update { it.copy(statusBanner = "Added to Highlights") }
+            }
+        }
+    }
+
+    fun clearStatusBanner() {
+        _uiState.update { it.copy(statusBanner = null) }
+    }
+
+    fun updatePost(post: PostDto, caption: String, location: String) {
+        viewModelScope.launch {
+            runCatching {
+                app.repository().updatePost(post.id, caption, location)
+            }.onSuccess { res ->
+                res?.post?.let { replacePost(it) }
+                _uiState.update { it.copy(statusBanner = "Post updated") }
+            }
+        }
+    }
+
+    fun togglePinPost(post: PostDto) {
+        viewModelScope.launch {
+            runCatching {
+                app.repository().togglePinPost(post.id)
+            }.onSuccess { pinned ->
+                replacePost(post.copy(isPinned = pinned))
+                _uiState.update {
+                    it.copy(statusBanner = if (pinned) "Pinned to profile" else "Unpinned from profile")
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(statusBanner = err.readableError("Pin limit reached")) }
+            }
+        }
+    }
+
+    fun toggleArchivePost(post: PostDto) {
+        viewModelScope.launch {
+            runCatching {
+                app.repository().toggleArchivePost(post.id)
+            }.onSuccess { archived ->
+                if (archived) {
+                    _uiState.update { state ->
+                        state.copy(
+                            posts = state.posts.filterNot { it.id == post.id },
+                            reelsPosts = state.reelsPosts.filterNot { it.id == post.id },
+                            statusBanner = "Moved to Archive"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun toggleHidePostCounts(post: PostDto) {
+        viewModelScope.launch {
+            runCatching {
+                app.repository().toggleHidePostCounts(post.id)
+            }.onSuccess { hidden ->
+                replacePost(post.copy(hideLikeCount = hidden, hideShareCount = hidden))
+            }
+        }
+    }
+
+    fun toggleBookmarkInCollection(post: PostDto, collectionName: String) {
+        viewModelScope.launch {
+            runCatching {
+                app.repository().toggleBookmarkWithCollection(post.id, collectionName)
+            }.onSuccess { res ->
+                replacePost(post.copy(isBookmarked = res.bookmarked, collectionName = collectionName))
+                _uiState.update { it.copy(statusBanner = "Saved to $collectionName") }
+            }
+        }
+    }
+
+    fun loadSavedCollections() {
+        viewModelScope.launch {
+            runCatching { app.repository().getSavedCollections() }
+                .onSuccess { cols -> _uiState.update { it.copy(savedCollections = cols) } }
+        }
+    }
+
+    fun reportPost(post: PostDto, reason: String) {
+        viewModelScope.launch {
+            runCatching { app.repository().reportPost(post.id, reason) }
+                .onSuccess { _uiState.update { it.copy(statusBanner = "Report submitted") } }
+        }
+    }
+
+    fun sharePostToUser(partnerId: String, post: PostDto) {
+        viewModelScope.launch {
+            runCatching {
+                app.repository().sendRichMessage(partnerId = partnerId, body = "", sharedPost = post)
+                app.repository().sharePostCount(post.id)
+            }.onSuccess {
+                replacePost(post.copy(shareCount = post.shareCount + 1))
+                _uiState.update { it.copy(statusBanner = "Shared to chat") }
             }
         }
     }
@@ -201,11 +444,11 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(commentsState = CommentsModalState()) }
     }
 
-    fun addComment(body: String) {
+    fun addComment(body: String, parentId: String = "", replyToName: String = "") {
         val target = _uiState.value.commentsState.post ?: return
         viewModelScope.launch {
             runCatching {
-                app.repository().addComment(target.id, body)
+                app.repository().addCommentReply(target.id, body, parentId, replyToName)
             }.onSuccess { res ->
                 _uiState.update { state ->
                     val updatedComments = state.commentsState.comments + res.comment
@@ -220,6 +463,14 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+        }
+    }
+
+    fun pinComment(commentId: String) {
+        val target = _uiState.value.commentsState.post ?: return
+        viewModelScope.launch {
+            runCatching { app.repository().togglePinComment(target.id, commentId) }
+                .onSuccess { openComments(target) }
         }
     }
 

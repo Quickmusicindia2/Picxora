@@ -3,30 +3,38 @@ package com.picxora.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.PicxoraGradientButton
 import com.picxora.app.viewmodel.CreatePostUiState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun CreatePostScreen(
     uiState: CreatePostUiState,
@@ -35,13 +43,84 @@ fun CreatePostScreen(
     onLocationChange: (String) -> Unit,
     onShareClick: () -> Unit,
     onBackClick: () -> Unit = {},
-    isReelMode: Boolean = false
+    isReelMode: Boolean = false,
+    onImagesSelected: (List<android.net.Uri>) -> Unit = { list -> onImageSelected(list.firstOrNull()) },
+    onAudienceChange: (String) -> Unit = {},
+    onMusicChange: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     val strings = LocalStrings.current
+    var showMusicDialog by remember { mutableStateOf(false) }
+
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) onImageSelected(uri)
+    }
+
+    val multiPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(8)
+    ) { uris ->
+        if (uris.isNotEmpty()) onImagesSelected(uris)
+    }
+
+    if (showMusicDialog) {
+        var customTitle by remember { mutableStateOf(uiState.musicTitle) }
+        var customArtist by remember { mutableStateOf(uiState.musicArtist) }
+        AlertDialog(
+            onDismissRequest = { showMusicDialog = false },
+            title = { Text("Add Music Track", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (uiState.audioTracks.isNotEmpty()) {
+                        Text("Trending Audio", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        uiState.audioTracks.take(4).forEach { track ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onMusicChange(track.title, track.artist, track.audioUrl)
+                                        showMusicDialog = false
+                                    }
+                            ) {
+                                Text(
+                                    text = "🎵 ${track.title} · ${track.artist}",
+                                    modifier = Modifier.padding(10.dp),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = customTitle,
+                        onValueChange = { customTitle = it },
+                        label = { Text("Song Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = customArtist,
+                        onValueChange = { customArtist = it },
+                        label = { Text("Artist Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onMusicChange(customTitle, customArtist, "")
+                    showMusicDialog = false
+                }) { Text(strings.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    onMusicChange("", "", "")
+                    showMusicDialog = false
+                }) { Text("Clear") }
+            }
+        )
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -71,6 +150,7 @@ fun CreatePostScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val previewUris = uiState.selectedUris.ifEmpty { listOfNotNull(uiState.selectedUri) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -83,30 +163,59 @@ fun CreatePostScreen(
                         shape = RoundedCornerShape(16.dp)
                     )
                     .clickable {
-                        picker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
+                        if (isReelMode) {
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        } else {
+                            multiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
                     },
                 contentAlignment = Alignment.Center
             ) {
-                if (uiState.selectedUri != null) {
-                    AsyncImage(
-                        model = uiState.selectedUri,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                if (previewUris.isNotEmpty()) {
+                    if (previewUris.size == 1) {
+                        AsyncImage(
+                            model = previewUris.first(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        val pagerState = rememberPagerState(pageCount = { previewUris.size })
+                        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                            AsyncImage(
+                                model = previewUris[page],
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.Black.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = "${pagerState.currentPage + 1}/${previewUris.size}",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Outlined.AddPhotoAlternate,
+                            imageVector = if (isReelMode) Icons.Outlined.AddPhotoAlternate else Icons.Outlined.Collections,
                             contentDescription = null,
                             modifier = Modifier.size(56.dp),
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = strings.pickPhoto,
+                            text = if (isReelMode) strings.pickPhoto else "${strings.pickPhoto} (1–8 Carousel)",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium
@@ -115,18 +224,53 @@ fun CreatePostScreen(
                 }
             }
 
-            if (uiState.selectedUri != null) {
-                OutlinedButton(
-                    onClick = {
-                        picker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+            if (previewUris.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(strings.changeSelectedPhoto)
+                    OutlinedButton(
+                        onClick = {
+                            if (isReelMode) {
+                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            } else {
+                                multiPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(strings.changeSelectedPhoto)
+                    }
+                    OutlinedButton(
+                        onClick = { showMusicDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = uiState.musicTitle.ifBlank { "Add Music" },
+                            maxLines = 1
+                        )
+                    }
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = uiState.audience == "everyone",
+                    onClick = { onAudienceChange("everyone") },
+                    label = { Text("Everyone") }
+                )
+                FilterChip(
+                    selected = uiState.audience == "followers",
+                    onClick = { onAudienceChange("followers") },
+                    label = { Text("Followers Only") }
+                )
             }
 
             OutlinedTextField(

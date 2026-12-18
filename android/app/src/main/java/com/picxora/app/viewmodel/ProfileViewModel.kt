@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.picxora.app.PicxoraApp
 import com.picxora.app.data.local.AppLanguage
+import com.picxora.app.data.model.HighlightDto
+import com.picxora.app.data.model.InsightsSummaryDto
 import com.picxora.app.data.model.PostDto
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.data.model.UserSummaryDto
@@ -26,6 +28,12 @@ data class ProfileUiState(
     val user: UserDto? = null,
     val posts: List<PostDto> = emptyList(),
     val savedPosts: List<PostDto> = emptyList(),
+    val archivedPosts: List<PostDto> = emptyList(),
+    val highlights: List<HighlightDto> = emptyList(),
+    val savedCollections: List<String> = listOf("All", "Favorites"),
+    val blockedUsers: List<UserSummaryDto> = emptyList(),
+    val insights: InsightsSummaryDto? = null,
+    val statusMessage: String? = null,
     val isLoading: Boolean = false,
     val isSavingProfile: Boolean = false,
     val error: String? = null,
@@ -49,7 +57,9 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 if (res.user.isOwnProfile) {
                     app.sessionManager.updateUser(res.user)
                     loadSavedPosts()
+                    loadArchivedPosts()
                 }
+                loadHighlights(res.user.id)
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(isLoading = false, error = err.readableError("Failed to load profile"))
@@ -61,11 +71,149 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     fun loadSavedPosts() {
         viewModelScope.launch {
             runCatching {
-                app.repository().getSavedPosts()
-            }.onSuccess { res ->
-                _uiState.update { it.copy(savedPosts = res.posts) }
+                val repo = app.repository()
+                val saved = repo.getSavedPosts()
+                val cols = runCatching { repo.getSavedCollections() }.getOrDefault(listOf("All", "Favorites"))
+                saved to cols
+            }.onSuccess { (res, cols) ->
+                _uiState.update { it.copy(savedPosts = res.posts, savedCollections = cols) }
             }
         }
+    }
+
+    fun loadArchivedPosts() {
+        viewModelScope.launch {
+            runCatching { app.repository().getArchivedPosts() }
+                .onSuccess { res -> _uiState.update { it.copy(archivedPosts = res.posts) } }
+        }
+    }
+
+    fun loadHighlights(userId: String) {
+        viewModelScope.launch {
+            runCatching { app.repository().getHighlights(userId) }
+                .onSuccess { list -> _uiState.update { it.copy(highlights = list) } }
+        }
+    }
+
+    fun toggleHighlightDelete(highlightId: String) {
+        viewModelScope.launch {
+            runCatching { app.repository().deleteHighlight(highlightId) }
+                .onSuccess {
+                    _uiState.update { s ->
+                        s.copy(highlights = s.highlights.filterNot { it.id == highlightId })
+                    }
+                }
+        }
+    }
+
+    fun unarchivePost(post: PostDto) {
+        viewModelScope.launch {
+            runCatching { app.repository().toggleArchivePost(post.id) }
+                .onSuccess { archived ->
+                    if (!archived) {
+                        _uiState.update { state ->
+                            state.copy(
+                                archivedPosts = state.archivedPosts.filterNot { it.id == post.id },
+                                posts = listOf(post.copy(isArchived = false)) + state.posts,
+                                statusMessage = "Post restored to profile"
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
+    fun toggleCloseFriend(targetUserId: String) {
+        viewModelScope.launch {
+            runCatching { app.repository().toggleCloseFriend(targetUserId) }
+                .onSuccess { added ->
+                    val me = app.sessionManager.currentUser.value ?: return@onSuccess
+                    val nextList = if (added) (me.closeFriendsUids + targetUserId).distinct()
+                    else me.closeFriendsUids.filterNot { it == targetUserId }
+                    app.sessionManager.updateUser(me.copy(closeFriendsUids = nextList))
+                    _uiState.update {
+                        it.copy(statusMessage = if (added) "Added to Close Friends" else "Removed from Close Friends")
+                    }
+                }
+        }
+    }
+
+    fun toggleFavoriteUser(targetUserId: String) {
+        viewModelScope.launch {
+            runCatching { app.repository().toggleFavoriteUser(targetUserId) }
+                .onSuccess { added ->
+                    val me = app.sessionManager.currentUser.value ?: return@onSuccess
+                    val nextList = if (added) (me.favoriteUids + targetUserId).distinct()
+                    else me.favoriteUids.filterNot { it == targetUserId }
+                    app.sessionManager.updateUser(me.copy(favoriteUids = nextList))
+                    _uiState.update {
+                        it.copy(statusMessage = if (added) "Added to Favorites" else "Removed from Favorites")
+                    }
+                }
+        }
+    }
+
+    fun toggleBlockTarget() {
+        val target = _uiState.value.user ?: return
+        viewModelScope.launch {
+            runCatching { app.repository().toggleBlockUser(target.id, target.fullName) }
+                .onSuccess { blocked ->
+                    _uiState.update { state ->
+                        state.copy(
+                            user = state.user?.copy(
+                                isBlockedByMe = blocked,
+                                isFollowing = if (blocked) false else state.user.isFollowing
+                            ),
+                            statusMessage = if (blocked) "User blocked" else "User unblocked"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun loadBlockedUsers() {
+        viewModelScope.launch {
+            runCatching { app.repository().getBlockedUsers() }
+                .onSuccess { list -> _uiState.update { it.copy(blockedUsers = list) } }
+        }
+    }
+
+    fun unblockUser(userId: String, displayName: String) {
+        viewModelScope.launch {
+            runCatching { app.repository().toggleBlockUser(userId, displayName) }
+                .onSuccess {
+                    _uiState.update { s ->
+                        s.copy(blockedUsers = s.blockedUsers.filterNot { it.id == userId })
+                    }
+                }
+        }
+    }
+
+    fun loadInsights() {
+        viewModelScope.launch {
+            runCatching { app.repository().getInsights() }
+                .onSuccess { ins -> _uiState.update { it.copy(insights = ins) } }
+        }
+    }
+
+    fun submitVerification(tier: String, note: String) {
+        viewModelScope.launch {
+            runCatching { app.repository().requestVerification(tier, note) }
+                .onSuccess {
+                    _uiState.update { it.copy(statusMessage = "Verification review request submitted") }
+                }
+        }
+    }
+
+    fun deactivateAccount(reason: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            runCatching { app.repository().deactivateAccount(reason) }
+                .onSuccess { onDone() }
+        }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
     }
 
     fun toggleFollow() {
@@ -75,10 +223,17 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 app.repository().toggleFollow(target.id)
             }.onSuccess { res ->
                 _uiState.update { state ->
+                    val currentTarget = state.user
+                    val nowPending = if (currentTarget?.isPrivate == true && !res.following && !currentTarget.isFollowing) {
+                        !currentTarget.followRequestPending
+                    } else {
+                        false
+                    }
                     state.copy(
-                        user = state.user?.copy(
+                        user = currentTarget?.copy(
                             isFollowing = res.following,
-                            followersCount = res.followersCount
+                            followersCount = res.followersCount,
+                            followRequestPending = nowPending
                         )
                     )
                 }
@@ -139,12 +294,41 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         avatarUri: Uri?,
         onSuccess: () -> Unit
     ) {
+        val cur = app.sessionManager.currentUser.value
+        saveProfileExtended(
+            fullName = fullName,
+            bio = bio,
+            website = cur?.website.orEmpty(),
+            pronouns = cur?.pronouns.orEmpty(),
+            gender = cur?.gender.orEmpty(),
+            isPrivate = cur?.isPrivate ?: false,
+            language = language,
+            avatarUri = avatarUri,
+            onSuccess = onSuccess
+        )
+    }
+
+    fun saveProfileExtended(
+        fullName: String,
+        bio: String,
+        website: String,
+        pronouns: String,
+        gender: String,
+        isPrivate: Boolean,
+        language: AppLanguage,
+        avatarUri: Uri?,
+        onSuccess: () -> Unit
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSavingProfile = true, error = null) }
             runCatching {
-                app.repository().updateProfile(
+                app.repository().updateProfileExtended(
                     fullName = fullName.trim(),
                     bio = bio.trim(),
+                    website = website.trim(),
+                    pronouns = pronouns.trim(),
+                    gender = gender.trim(),
+                    isPrivate = isPrivate,
                     preferredLang = language.code,
                     avatarUri = avatarUri
                 )
@@ -153,12 +337,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 app.sessionManager.updateUser(res.user)
                 _uiState.update { state ->
                     state.copy(
-                        user = state.user?.copy(
-                            fullName = res.user.fullName,
-                            bio = res.user.bio,
-                            avatarUrl = res.user.avatarUrl,
-                            preferredLang = res.user.preferredLang
-                        ) ?: res.user,
+                        user = res.user.copy(postsCount = state.user?.postsCount ?: res.user.postsCount),
                         isSavingProfile = false
                     )
                 }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -32,12 +33,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.picxora.app.PicxoraApp
 import com.picxora.app.data.local.AppLanguage
 import com.picxora.app.data.local.BackendMode
 import com.picxora.app.data.local.FirebaseConfig
+import com.picxora.app.data.model.LiveStreamDto
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.CreateMenuBottomSheet
+import com.picxora.app.ui.components.StoryComposerDialog
 import com.picxora.app.ui.components.UserAvatar
 import com.picxora.app.ui.screens.*
 import com.picxora.app.viewmodel.*
@@ -75,6 +79,8 @@ fun PicxoraMainShell(
     onLogout: () -> Unit
 ) {
     val strings = LocalStrings.current
+    val context = LocalContext.current
+    val appRepo = remember(context) { (context.applicationContext as PicxoraApp).repository() }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -83,18 +89,28 @@ fun PicxoraMainShell(
     val exploreViewModel: ExploreViewModel = viewModel()
     val createPostViewModel: CreatePostViewModel = viewModel()
     val chatViewModel: ChatViewModel = viewModel()
+    val profileViewModel: ProfileViewModel = viewModel()
 
     val feedState by feedViewModel.uiState.collectAsState()
+    val exploreState by exploreViewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
     var showCreateMenu by remember { mutableStateOf(false) }
     var pendingStoryUri by remember { mutableStateOf<Uri?>(null) }
-    var storyCaption by remember { mutableStateOf("") }
+    var watchingLiveStream by remember { mutableStateOf<LiveStreamDto?>(null) }
+
+    LaunchedEffect(feedState.statusBanner) {
+        val msg = feedState.statusBanner
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            feedViewModel.clearStatusBanner()
+        }
+    }
 
     val storyPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             pendingStoryUri = uri
-            storyCaption = ""
         }
     }
 
@@ -108,40 +124,22 @@ fun PicxoraMainShell(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             },
-            onSelectLive = { navController.navigate(Routes.LIVE) }
+            onSelectLive = {
+                watchingLiveStream = null
+                navController.navigate(Routes.LIVE)
+            }
         )
     }
 
     pendingStoryUri?.let { uri ->
-        AlertDialog(
-            onDismissRequest = { if (!feedState.isUploadingStory) pendingStoryUri = null },
-            title = { Text(strings.addStoryTitle) },
-            text = {
-                OutlinedTextField(
-                    value = storyCaption,
-                    onValueChange = { storyCaption = it },
-                    placeholder = { Text(strings.storyCaptionHint) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        feedViewModel.uploadStory(uri, storyCaption) {
-                            pendingStoryUri = null
-                        }
-                    },
-                    enabled = !feedState.isUploadingStory
-                ) {
-                    Text(if (feedState.isUploadingStory) strings.uploading else strings.shareStory)
+        StoryComposerDialog(
+            imageUri = uri,
+            isUploading = feedState.isUploadingStory,
+            onDismiss = { pendingStoryUri = null },
+            onShare = { cap, aud, music, mention, sticker ->
+                feedViewModel.uploadRichStory(uri, cap, aud, music, mention, sticker) {
+                    pendingStoryUri = null
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { pendingStoryUri = null },
-                    enabled = !feedState.isUploadingStory
-                ) { Text(strings.cancel) }
             }
         )
     }
@@ -165,6 +163,7 @@ fun PicxoraMainShell(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
                 Surface(
@@ -281,13 +280,13 @@ fun PicxoraMainShell(
                     onCreatePostClick = { showCreateMenu = true },
                     onScopeChange = feedViewModel::setScope,
                     onRefresh = feedViewModel::loadFeed,
-                    onOpenChat = { navController.navigate(Routes.CHAT_LIST) },
+                    onOpenChat = { navigateBottomTab(Routes.CHAT_LIST) },
                     onUploadStory = feedViewModel::uploadStory,
                     onMarkStoryViewed = feedViewModel::markStoryViewed,
                     onDeleteStory = feedViewModel::deleteStory,
                     onAuthorClick = { username ->
                         if (username == currentUser.username) {
-                            navController.navigate(Routes.MY_PROFILE)
+                            navigateBottomTab(Routes.MY_PROFILE)
                         } else {
                             navController.navigate(Routes.userProfile(username))
                         }
@@ -297,8 +296,37 @@ fun PicxoraMainShell(
                     onDeletePost = feedViewModel::deletePost,
                     onOpenComments = feedViewModel::openComments,
                     onCloseComments = feedViewModel::closeComments,
-                    onAddComment = feedViewModel::addComment,
-                    onDeleteComment = feedViewModel::deleteComment
+                    onAddComment = { body -> feedViewModel.addComment(body) },
+                    onDeleteComment = feedViewModel::deleteComment,
+                    onReplyComment = { body, parentId, replyTo ->
+                        feedViewModel.addComment(body, parentId, replyTo)
+                    },
+                    onPinComment = feedViewModel::pinComment,
+                    onHashtagClick = { tag ->
+                        exploreViewModel.updateQuery(tag)
+                        navigateBottomTab(Routes.EXPLORE)
+                    },
+                    onEditPost = feedViewModel::updatePost,
+                    onPinPost = feedViewModel::togglePinPost,
+                    onArchivePost = feedViewModel::toggleArchivePost,
+                    onToggleHideCounts = feedViewModel::toggleHidePostCounts,
+                    onSaveToCollection = feedViewModel::toggleBookmarkInCollection,
+                    onReportPost = feedViewModel::reportPost,
+                    shareTargets = exploreState.users,
+                    onSharePostToUser = feedViewModel::sharePostToUser,
+                    onLoadNotifications = feedViewModel::loadNotifications,
+                    onAcceptFollowRequest = feedViewModel::acceptFollowRequest,
+                    onDeclineFollowRequest = feedViewModel::declineFollowRequest,
+                    onInteractStory = feedViewModel::interactWithStory,
+                    onOpenStoryViewers = feedViewModel::loadStoryViewers,
+                    onReplyStoryDm = { partnerId, msg -> chatViewModel.sendMessage(partnerId, msg) },
+                    onAddToHighlight = feedViewModel::createHighlightFromStory,
+                    onUploadRichStory = feedViewModel::uploadRichStory,
+                    onWatchLiveStream = { stream ->
+                        watchingLiveStream = stream
+                        navController.navigate(Routes.LIVE)
+                    },
+                    onClearStatusBanner = feedViewModel::clearStatusBanner
                 )
             }
 
@@ -308,7 +336,7 @@ fun PicxoraMainShell(
                     uiState = state,
                     currentUserId = currentUser.id,
                     resolveUrl = resolveUrl,
-                    onRefresh = feedViewModel::loadReels,
+                    onRefresh = { feedViewModel.loadReels("discover") },
                     onCreatePostClick = { showCreateMenu = true },
                     onAuthorClick = { username ->
                         if (username == currentUser.username) {
@@ -321,8 +349,15 @@ fun PicxoraMainShell(
                     onBookmarkToggle = feedViewModel::toggleBookmark,
                     onOpenComments = feedViewModel::openComments,
                     onCloseComments = feedViewModel::closeComments,
-                    onAddComment = feedViewModel::addComment,
-                    onDeleteComment = feedViewModel::deleteComment
+                    onAddComment = { body -> feedViewModel.addComment(body) },
+                    onDeleteComment = feedViewModel::deleteComment,
+                    onRefreshWithScope = { sc -> feedViewModel.loadReels(sc) },
+                    onShareClick = { post ->
+                        val target = exploreState.users.firstOrNull { it.id != currentUser.id }
+                        if (target != null) {
+                            feedViewModel.sharePostToUser(target.id, post)
+                        }
+                    }
                 )
             }
 
@@ -356,7 +391,7 @@ fun PicxoraMainShell(
                     onCaptionChange = createPostViewModel::setCaption,
                     onLocationChange = createPostViewModel::setLocation,
                     onShareClick = {
-                        createPostViewModel.uploadPost {
+                        createPostViewModel.uploadPost(isReel = isReel) {
                             feedViewModel.loadFeed()
                             feedViewModel.loadReels()
                             exploreViewModel.search()
@@ -370,7 +405,10 @@ fun PicxoraMainShell(
                         }
                     },
                     onBackClick = { navController.popBackStack() },
-                    isReelMode = isReel
+                    isReelMode = isReel,
+                    onImagesSelected = createPostViewModel::setImages,
+                    onAudienceChange = createPostViewModel::setAudience,
+                    onMusicChange = createPostViewModel::setMusic
                 )
             }
 
@@ -382,7 +420,7 @@ fun PicxoraMainShell(
                     onCaptionChange = createPostViewModel::setCaption,
                     onLocationChange = createPostViewModel::setLocation,
                     onShareClick = {
-                        createPostViewModel.uploadPost {
+                        createPostViewModel.uploadPost(isReel = false) {
                             feedViewModel.loadFeed()
                             feedViewModel.loadReels()
                             exploreViewModel.search()
@@ -391,7 +429,10 @@ fun PicxoraMainShell(
                             }
                         }
                     },
-                    onBackClick = { navController.popBackStack() }
+                    onBackClick = { navController.popBackStack() },
+                    onImagesSelected = createPostViewModel::setImages,
+                    onAudienceChange = createPostViewModel::setAudience,
+                    onMusicChange = createPostViewModel::setMusic
                 )
             }
 
@@ -399,15 +440,24 @@ fun PicxoraMainShell(
                 LiveScreen(
                     currentUser = currentUser,
                     resolveUrl = resolveUrl,
-                    onCloseClick = { navController.popBackStack() }
+                    watchingStream = watchingLiveStream,
+                    onStartFirestoreLive = { title, aud -> appRepo.startLiveStream(title, aud) },
+                    onEndFirestoreLive = { id -> appRepo.endLiveStream(id) },
+                    onFetchComments = { id -> appRepo.getLiveComments(id) },
+                    onSendComment = { id, txt -> appRepo.sendLiveComment(id, txt) },
+                    onSendHeart = { id -> appRepo.sendLiveHeart(id) },
+                    onCloseClick = {
+                        watchingLiveStream = null
+                        feedViewModel.loadFeed()
+                        navController.popBackStack()
+                    }
                 )
             }
 
             composable(Routes.MY_PROFILE) {
-                val profileVm: ProfileViewModel = viewModel()
-                val state by profileVm.uiState.collectAsState()
+                val state by profileViewModel.uiState.collectAsState()
                 LaunchedEffect(currentUser.username) {
-                    profileVm.loadProfile(currentUser.username)
+                    profileViewModel.loadProfile(currentUser.username)
                 }
                 ProfileScreen(
                     uiState = state,
@@ -418,24 +468,35 @@ fun PicxoraMainShell(
                     onLanguageChange = onLanguageChange,
                     onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
-                    onOpenChat = { navController.navigate(Routes.CHAT_LIST) },
+                    onOpenChat = { navigateBottomTab(Routes.CHAT_LIST) },
                     onMessageUserClick = { partnerId -> navController.navigate(Routes.chatThread(partnerId)) },
-                    onToggleFollow = profileVm::toggleFollow,
-                    onOpenFollowers = { profileVm.openConnections(strings.followers, followers = true) },
-                    onOpenFollowing = { profileVm.openConnections(strings.following, followers = false) },
-                    onCloseConnections = profileVm::closeConnections,
+                    onToggleFollow = profileViewModel::toggleFollow,
+                    onOpenFollowers = { profileViewModel.openConnections(strings.followers, followers = true) },
+                    onOpenFollowing = { profileViewModel.openConnections(strings.following, followers = false) },
+                    onCloseConnections = profileViewModel::closeConnections,
                     onUserClick = { username ->
                         if (username != currentUser.username) {
                             navController.navigate(Routes.userProfile(username))
                         }
                     },
                     onDeletePost = { post ->
-                        profileVm.deletePost(post)
+                        profileViewModel.deletePost(post)
                         feedViewModel.loadFeed()
                     },
                     onLogoutClick = onLogout,
-                    onRetry = { profileVm.loadProfile(currentUser.username) },
-                    onCreatePostClick = { navController.navigate(Routes.CREATE) }
+                    onRetry = { profileViewModel.loadProfile(currentUser.username) },
+                    onCreatePostClick = { showCreateMenu = true },
+                    myCloseFriendsUids = currentUser.closeFriendsUids,
+                    myFavoriteUids = currentUser.favoriteUids,
+                    onToggleCloseFriend = profileViewModel::toggleCloseFriend,
+                    onToggleFavoriteUser = profileViewModel::toggleFavoriteUser,
+                    onToggleBlockUser = profileViewModel::toggleBlockTarget,
+                    onUnarchivePost = { post ->
+                        profileViewModel.unarchivePost(post)
+                        feedViewModel.loadFeed()
+                    },
+                    onLoadInsights = profileViewModel::loadInsights,
+                    onDeleteHighlight = profileViewModel::toggleHighlightDelete
                 )
             }
 
@@ -476,13 +537,20 @@ fun PicxoraMainShell(
                     },
                     onDeletePost = profileVm::deletePost,
                     onLogoutClick = onLogout,
-                    onRetry = { profileVm.loadProfile(username) }
+                    onRetry = { profileVm.loadProfile(username) },
+                    myCloseFriendsUids = currentUser.closeFriendsUids,
+                    myFavoriteUids = currentUser.favoriteUids,
+                    onToggleCloseFriend = profileVm::toggleCloseFriend,
+                    onToggleFavoriteUser = profileVm::toggleFavoriteUser,
+                    onToggleBlockUser = {
+                        profileVm.toggleBlockTarget()
+                        feedViewModel.loadFeed()
+                    }
                 )
             }
 
             composable(Routes.EDIT_PROFILE) {
-                val profileVm: ProfileViewModel = viewModel()
-                val state by profileVm.uiState.collectAsState()
+                val state by profileViewModel.uiState.collectAsState()
                 EditProfileScreen(
                     user = currentUser,
                     currentLanguage = currentLanguage,
@@ -491,7 +559,14 @@ fun PicxoraMainShell(
                     resolveUrl = resolveUrl,
                     onBackClick = { navController.popBackStack() },
                     onSaveClick = { fullName, bio, lang, avatarUri ->
-                        profileVm.saveProfile(fullName, bio, lang, avatarUri) {
+                        profileViewModel.saveProfile(fullName, bio, lang, avatarUri) {
+                            navController.popBackStack()
+                        }
+                    },
+                    onSaveExtendedClick = { fullName, bio, website, pronouns, gender, isPrivate, lang, avatarUri ->
+                        profileViewModel.saveProfileExtended(
+                            fullName, bio, website, pronouns, gender, isPrivate, lang, avatarUri
+                        ) {
                             navController.popBackStack()
                         }
                     }
@@ -499,6 +574,7 @@ fun PicxoraMainShell(
             }
 
             composable(Routes.SETTINGS) {
+                val profileState by profileViewModel.uiState.collectAsState()
                 SettingsScreen(
                     user = currentUser,
                     currentLanguage = currentLanguage,
@@ -510,7 +586,16 @@ fun PicxoraMainShell(
                     onLanguageChange = onLanguageChange,
                     onBackendSave = onBackendSave,
                     onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
-                    onLogoutClick = onLogout
+                    onLogoutClick = onLogout,
+                    blockedUsers = profileState.blockedUsers,
+                    insights = profileState.insights,
+                    onLoadBlockedUsers = profileViewModel::loadBlockedUsers,
+                    onUnblockUser = profileViewModel::unblockUser,
+                    onLoadInsights = profileViewModel::loadInsights,
+                    onRequestVerification = profileViewModel::submitVerification,
+                    onDeactivateAccount = { reason ->
+                        profileViewModel.deactivateAccount(reason) { onLogout() }
+                    }
                 )
             }
 
@@ -528,7 +613,12 @@ fun PicxoraMainShell(
                     onConversationClick = { partnerId ->
                         navController.navigate(Routes.chatThread(partnerId))
                     },
-                    showBackButton = false
+                    showBackButton = false,
+                    onSetNote = chatViewModel::setMyNote,
+                    onCreateGroup = { name, members -> chatViewModel.createGroupChat(name, members) },
+                    onCreateChannel = chatViewModel::createChannel,
+                    onSendChannelMessage = chatViewModel::sendChannelMessage,
+                    onSetChatFolder = chatViewModel::setChatFolder
                 )
             }
 
@@ -551,7 +641,23 @@ fun PicxoraMainShell(
                         navController.navigate(Routes.userProfile(username))
                     },
                     onRefreshThread = { chatViewModel.loadThread(partnerId, showSpinner = false) },
-                    onSendMessage = { body -> chatViewModel.sendMessage(partnerId, body) }
+                    onSendMessage = { body -> chatViewModel.sendMessage(partnerId, body) },
+                    onSendRichMessage = { body, imageUri, audioB64, durSec, replyTo ->
+                        chatViewModel.sendMessage(
+                            partnerId = partnerId,
+                            body = body,
+                            imageUri = imageUri,
+                            audioBase64 = audioB64,
+                            audioDurationSec = durSec,
+                            replyTo = replyTo
+                        )
+                    },
+                    onReactMessage = { msgId, emoji -> chatViewModel.reactToMessage(partnerId, msgId, emoji) },
+                    onUnsendMessage = { msgId -> chatViewModel.unsendMessage(partnerId, msgId) },
+                    onDeleteMessageForMe = { msgId -> chatViewModel.deleteMessageForMe(partnerId, msgId) },
+                    onToggleVanishMode = { chatViewModel.toggleVanishMode(partnerId) },
+                    onCleanupVanish = { chatViewModel.cleanupVanishOnExit(partnerId) },
+                    onUpdatePrefs = { themeKey, nick -> chatViewModel.updateChatPrefs(partnerId, themeKey, nick) }
                 )
             }
         }

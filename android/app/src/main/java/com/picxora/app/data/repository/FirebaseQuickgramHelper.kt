@@ -1,0 +1,772 @@
+package com.picxora.app.data.repository
+
+import android.content.Context
+import android.net.Uri
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.picxora.app.data.local.ImageCompressor
+import com.picxora.app.data.local.SessionManager
+import com.picxora.app.data.model.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+internal class FirebaseQuickgramHelper(
+    private val context: Context,
+    private val sessionManager: SessionManager,
+    private val dbProvider: () -> FirebaseFirestore,
+    private val uidProvider: () -> String
+) {
+    private fun db() = dbProvider()
+    private fun requireUid() = uidProvider()
+
+    private fun nowIso(millis: Long = System.currentTimeMillis()): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return fmt.format(Date(millis))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun strList(doc: DocumentSnapshot, field: String): List<String> =
+        (doc.get(field) as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+
+    suspend fun uploadScaledImage(
+        uri: Uri,
+        maxDim: Int = 720,
+        maxBytes: Int = 220_000
+    ): String = withContext(Dispatchers.IO) {
+        ImageCompressor.compressToDataUri(
+            context = context,
+            uri = uri,
+            maxDimension = maxDim,
+            maxBytes = maxBytes
+        )
+    }
+
+    suspend fun blockedIdsFor(myUid: String): Set<String> {
+        val myDoc = runCatching { db().collection("users").document(myUid).get().await() }.getOrNull()
+        val fromArray = myDoc?.let { strList(it, "blockedUids") } ?: emptyList()
+        val fromSub = runCatching {
+            db().collection("users").document(myUid).collection("blocked").get().await().documents.map { it.id }
+        }.getOrDefault(emptyList())
+        return (fromArray + fromSub).toSet()
+    }
+
+    suspend fun notifyUser(
+        toUid: String,
+        text: String,
+        kind: String = "activity",
+        targetId: String = ""
+    ) {
+        val myUid = requireUid()
+        if (toUid.isBlank() || toUid == myUid) return
+        val me = sessionManager.currentUser.value
+        val myDoc = runCatching { db().collection("users").document(myUid).get().await() }.getOrNull()
+        val fromName = myDoc?.getString("fullName") ?: me?.fullName.orEmpty()
+        val fromUsername = myDoc?.getString("username") ?: me?.username.orEmpty()
+        val fromPhoto = myDoc?.getString("avatarUrl") ?: me?.avatarUrl.orEmpty()
+        val now = System.currentTimeMillis()
+        runCatching {
+            db().collection("notifications").document().set(
+                hashMapOf(
+                    "toUid" to toUid,
+                    "fromUid" to myUid,
+                    "fromName" to fromName,
+                    "fromUsername" to fromUsername,
+                    "fromPhoto" to fromPhoto,
+                    "text" to text,
+                    "kind" to kind,
+                    "targetId" to targetId,
+                    "read" to false,
+                    "createdAt" to nowIso(now),
+                    "createdAtMillis" to now
+                )
+            ).await()
+        }
+    }
+
+    suspend fun getNotifications(): List<NotificationDto> {
+        val myUid = requireUid()
+        val docs = runCatching {
+            db().collection("notifications")
+                .whereEqualTo("toUid", myUid)
+                .get()
+                .await()
+                .documents
+                .sortedByDescending { it.getLong("createdAtMillis") ?: 0L }
+                .take(60)
+        }.getOrDefault(emptyList())
+
+        return docs.map { d ->
+            NotificationDto(
+                id = d.id,
+                fromUid = d.getString("fromUid").orEmpty(),
+                fromName = d.getString("fromName").orEmpty(),
+                fromUsername = d.getString("fromUsername").orEmpty(),
+                fromPhoto = d.getString("fromPhoto").orEmpty(),
+                text = d.getString("text").orEmpty(),
+                kind = d.getString("kind") ?: "activity",
+                targetId = d.getString("targetId").orEmpty(),
+                read = d.getBoolean("read") ?: false,
+                createdAt = d.getString("createdAt").orEmpty(),
+                createdAtMillis = d.getLong("createdAtMillis") ?: 0L
+            )
+        }
+    }
+
+    suspend fun markAllNotificationsRead() {
+        val myUid = requireUid()
+        runCatching {
+            val docs = db().collection("notifications")
+                .whereEqualTo("toUid", myUid)
+                .whereEqualTo("read", false)
+                .get()
+                .await()
+                .documents
+            val batch = db().batch()
+            docs.take(50).forEach { batch.update(it.reference, "read", true) }
+            if (docs.isNotEmpty()) batch.commit().await()
+        }
+    }
+
+    suspend fun getFollowRequests(): List<FollowRequestDto> {
+        val myUid = requireUid()
+        val docs = runCatching {
+            db().collection("followRequests")
+                .whereEqualTo("to", myUid)
+                .get()
+                .await()
+                .documents
+                .sortedByDescending { it.getLong("createdAtMillis") ?: 0L }
+        }.getOrDefault(emptyList())
+
+        return docs.map { d ->
+            FollowRequestDto(
+                id = d.id,
+                fromUid = d.getString("from").orEmpty(),
+                fromName = d.getString("fromName").orEmpty(),
+                fromUsername = d.getString("fromUsername").orEmpty(),
+                fromPhoto = d.getString("fromPhoto").orEmpty(),
+                toUid = d.getString("to").orEmpty(),
+                createdAt = d.getString("createdAt").orEmpty()
+            )
+        }
+    }
+
+    suspend fun acceptFollowRequest(req: FollowRequestDto) {
+        val myUid = requireUid()
+        val myRef = db().collection("users").document(myUid)
+        val fromRef = db().collection("users").document(req.fromUid)
+        val batch = db().batch()
+        batch.update(myRef, "followers", FieldValue.arrayUnion(req.fromUid))
+        batch.update(fromRef, "following", FieldValue.arrayUnion(myUid))
+        batch.delete(db().collection("followRequests").document(req.id))
+        batch.commit().await()
+        notifyUser(req.fromUid, "accepted your follow request", "follow", myUid)
+    }
+
+    suspend fun declineFollowRequest(reqId: String) {
+        requireUid()
+        db().collection("followRequests").document(reqId).delete().await()
+    }
+
+    suspend fun toggleCloseFriend(userId: String): Boolean {
+        val myUid = requireUid()
+        val myRef = db().collection("users").document(myUid)
+        val doc = myRef.get().await()
+        val current = strList(doc, "closeFriendsUids")
+        val added = !current.contains(userId)
+        myRef.update(
+            "closeFriendsUids",
+            if (added) FieldValue.arrayUnion(userId) else FieldValue.arrayRemove(userId)
+        ).await()
+        return added
+    }
+
+    suspend fun toggleFavoriteUser(userId: String): Boolean {
+        val myUid = requireUid()
+        val myRef = db().collection("users").document(myUid)
+        val doc = myRef.get().await()
+        val current = strList(doc, "favoriteUids")
+        val added = !current.contains(userId)
+        myRef.update(
+            "favoriteUids",
+            if (added) FieldValue.arrayUnion(userId) else FieldValue.arrayRemove(userId)
+        ).await()
+        return added
+    }
+
+    suspend fun toggleBlockUser(userId: String, displayName: String): Boolean {
+        val myUid = requireUid()
+        val myRef = db().collection("users").document(myUid)
+        val blockRef = myRef.collection("blocked").document(userId)
+        val existing = blockRef.get().await()
+        return if (existing.exists()) {
+            blockRef.delete().await()
+            myRef.update("blockedUids", FieldValue.arrayRemove(userId)).await()
+            false
+        } else {
+            val now = System.currentTimeMillis()
+            blockRef.set(
+                mapOf(
+                    "uid" to userId,
+                    "displayName" to displayName,
+                    "createdAt" to nowIso(now)
+                )
+            ).await()
+            val targetRef = db().collection("users").document(userId)
+            val batch = db().batch()
+            batch.update(myRef, "blockedUids", FieldValue.arrayUnion(userId))
+            batch.update(myRef, "following", FieldValue.arrayRemove(userId))
+            batch.update(myRef, "followers", FieldValue.arrayRemove(userId))
+            batch.update(targetRef, "followers", FieldValue.arrayRemove(myUid))
+            batch.update(targetRef, "following", FieldValue.arrayRemove(myUid))
+            batch.commit().await()
+            true
+        }
+    }
+
+    suspend fun getBlockedUsers(): List<UserSummaryDto> {
+        val myUid = requireUid()
+        val docs = db().collection("users").document(myUid).collection("blocked").get().await().documents
+        return docs.mapNotNull { b ->
+            val uDoc = runCatching { db().collection("users").document(b.id).get().await() }.getOrNull()
+            UserSummaryDto(
+                id = b.id,
+                username = uDoc?.getString("username") ?: b.id.take(8),
+                fullName = uDoc?.getString("fullName") ?: b.getString("displayName").orEmpty(),
+                avatarUrl = uDoc?.getString("avatarUrl").orEmpty()
+            )
+        }
+    }
+
+    suspend fun interactWithStory(
+        storyId: String,
+        reaction: String,
+        voteIdx: Int?,
+        questionReply: String,
+        sliderValue: Int?
+    ) {
+        val myUid = requireUid()
+        val me = sessionManager.currentUser.value
+        val now = System.currentTimeMillis()
+        val viewRef = db().collection("stories").document(storyId).collection("views").document(myUid)
+        val data = hashMapOf<String, Any>(
+            "uid" to myUid,
+            "username" to (me?.username.orEmpty()),
+            "displayName" to (me?.fullName.orEmpty()),
+            "avatarUrl" to (me?.avatarUrl.orEmpty()),
+            "viewedAt" to nowIso(now),
+            "viewedAtMillis" to now
+        )
+        if (reaction.isNotBlank()) data["reaction"] = reaction
+        if (voteIdx != null) data["voteIdx"] = voteIdx
+        if (questionReply.isNotBlank()) data["questionReply"] = questionReply
+        if (sliderValue != null) data["sliderValue"] = sliderValue
+
+        viewRef.set(data, com.google.firebase.firestore.SetOptions.merge()).await()
+        runCatching {
+            db().collection("stories").document(storyId)
+                .update("viewedBy", FieldValue.arrayUnion(myUid))
+                .await()
+        }
+    }
+
+    suspend fun getStoryViewers(storyId: String): List<StoryViewerDto> {
+        requireUid()
+        val docs = db().collection("stories").document(storyId).collection("views")
+            .get()
+            .await()
+            .documents
+            .sortedByDescending { it.getLong("viewedAtMillis") ?: 0L }
+
+        return docs.map { d ->
+            StoryViewerDto(
+                uid = d.id,
+                username = d.getString("username").orEmpty(),
+                displayName = d.getString("displayName").orEmpty(),
+                avatarUrl = d.getString("avatarUrl").orEmpty(),
+                reaction = d.getString("reaction").orEmpty(),
+                voteIdx = d.getLong("voteIdx")?.toInt(),
+                questionReply = d.getString("questionReply").orEmpty(),
+                sliderValue = d.getLong("sliderValue")?.toInt(),
+                viewedAt = d.getString("viewedAt").orEmpty()
+            )
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    suspend fun getHighlights(userId: String): List<HighlightDto> {
+        val docs = runCatching {
+            db().collection("users").document(userId).collection("highlights").get().await().documents
+                .sortedByDescending { (it.getBoolean("pinned") ?: false) }
+        }.getOrDefault(emptyList())
+
+        return docs.map { d ->
+            val rawItems = d.get("items") as? List<Map<String, Any?>> ?: emptyList()
+            val items = rawItems.map { m ->
+                HighlightItemDto(
+                    id = m["id"]?.toString().orEmpty(),
+                    imageUrl = m["imageUrl"]?.toString().orEmpty(),
+                    caption = m["caption"]?.toString().orEmpty(),
+                    savedAt = m["savedAt"]?.toString().orEmpty()
+                )
+            }
+            HighlightDto(
+                id = d.id,
+                title = d.getString("title").orEmpty(),
+                pinned = d.getBoolean("pinned") ?: false,
+                items = items
+            )
+        }
+    }
+
+    suspend fun createHighlight(title: String, item: HighlightItemDto): HighlightDto {
+        val myUid = requireUid()
+        val now = System.currentTimeMillis()
+        val ref = db().collection("users").document(myUid).collection("highlights").document()
+        val itemMap = hashMapOf(
+            "id" to item.id.ifBlank { now.toString() },
+            "imageUrl" to item.imageUrl,
+            "caption" to item.caption,
+            "savedAt" to nowIso(now)
+        )
+        ref.set(
+            hashMapOf(
+                "title" to title.trim().ifBlank { "Highlight" },
+                "pinned" to false,
+                "items" to listOf(itemMap),
+                "createdAt" to nowIso(now),
+                "createdAtMillis" to now
+            )
+        ).await()
+        return HighlightDto(id = ref.id, title = title.trim(), items = listOf(item))
+    }
+
+    suspend fun deleteHighlight(highlightId: String) {
+        val myUid = requireUid()
+        db().collection("users").document(myUid).collection("highlights").document(highlightId).delete().await()
+    }
+
+    suspend fun getNotes(): List<NoteDto> {
+        requireUid()
+        val now = System.currentTimeMillis()
+        val docs = runCatching {
+            db().collection("notes")
+                .whereGreaterThan("expiresAtMillis", now)
+                .get()
+                .await()
+                .documents
+                .sortedByDescending { it.getLong("createdAtMillis") ?: 0L }
+        }.getOrDefault(emptyList())
+
+        return docs.map { d ->
+            NoteDto(
+                uid = d.id,
+                username = d.getString("username").orEmpty(),
+                fullName = d.getString("fullName").orEmpty(),
+                avatarUrl = d.getString("avatarUrl").orEmpty(),
+                text = d.getString("text").orEmpty(),
+                createdAt = d.getString("createdAt").orEmpty()
+            )
+        }
+    }
+
+    suspend fun setMyNote(text: String) {
+        val myUid = requireUid()
+        val me = sessionManager.currentUser.value
+        val now = System.currentTimeMillis()
+        db().collection("notes").document(myUid).set(
+            hashMapOf(
+                "uid" to myUid,
+                "username" to (me?.username.orEmpty()),
+                "fullName" to (me?.fullName.orEmpty()),
+                "avatarUrl" to (me?.avatarUrl.orEmpty()),
+                "text" to text.trim().take(60),
+                "createdAt" to nowIso(now),
+                "createdAtMillis" to now,
+                "expiresAtMillis" to (now + 86_400_000L)
+            )
+        ).await()
+    }
+
+    suspend fun deleteMyNote() {
+        val myUid = requireUid()
+        db().collection("notes").document(myUid).delete().await()
+    }
+
+    suspend fun getGroupChats(): List<GroupChatDto> {
+        val myUid = requireUid()
+        val docs = runCatching {
+            db().collection("groupChats")
+                .whereArrayContains("members", myUid)
+                .get()
+                .await()
+                .documents
+                .sortedByDescending { it.getLong("lastMessageMillis") ?: it.getLong("createdAtMillis") ?: 0L }
+        }.getOrDefault(emptyList())
+
+        return docs.map { d ->
+            GroupChatDto(
+                id = d.id,
+                name = d.getString("name").orEmpty(),
+                members = strList(d, "members"),
+                lastMessage = d.getString("lastMessage").orEmpty(),
+                lastMessageAt = d.getString("lastMessageAt").orEmpty()
+            )
+        }
+    }
+
+    suspend fun createGroupChat(name: String, memberIds: List<String>): GroupChatDto {
+        val myUid = requireUid()
+        val members = (memberIds + myUid).distinct()
+        val now = System.currentTimeMillis()
+        val created = nowIso(now)
+        val ref = db().collection("groupChats").document()
+        ref.set(
+            hashMapOf(
+                "name" to name.trim().ifBlank { "Group Chat" },
+                "members" to members,
+                "createdBy" to myUid,
+                "lastMessage" to "Group created",
+                "lastMessageAt" to created,
+                "lastMessageMillis" to now,
+                "createdAt" to created,
+                "createdAtMillis" to now
+            )
+        ).await()
+        return GroupChatDto(ref.id, name.trim(), members, "Group created", created)
+    }
+
+    suspend fun getGroupMessages(groupId: String): List<DirectMessageDto> {
+        requireUid()
+        val docs = db().collection("chats").document(groupId).collection("messages")
+            .get()
+            .await()
+            .documents
+            .sortedBy { it.getLong("createdAtMillis") ?: 0L }
+        return docs.map { m ->
+            DirectMessageDto(
+                id = m.id,
+                senderId = m.getString("senderId").orEmpty(),
+                receiverId = groupId,
+                body = m.getString("body").orEmpty(),
+                createdAt = m.getString("createdAt").orEmpty(),
+                replyToSender = m.getString("senderName").orEmpty()
+            )
+        }
+    }
+
+    suspend fun sendGroupMessage(groupId: String, body: String): DirectMessageDto {
+        val myUid = requireUid()
+        val me = sessionManager.currentUser.value
+        val now = System.currentTimeMillis()
+        val created = nowIso(now)
+        val text = body.trim()
+        val ref = db().collection("chats").document(groupId).collection("messages").document()
+        ref.set(
+            hashMapOf(
+                "senderId" to myUid,
+                "senderName" to (me?.username.orEmpty()),
+                "body" to text,
+                "createdAt" to created,
+                "createdAtMillis" to now
+            )
+        ).await()
+        runCatching {
+            db().collection("groupChats").document(groupId).update(
+                mapOf(
+                    "lastMessage" to "${me?.username.orEmpty()}: $text",
+                    "lastMessageAt" to created,
+                    "lastMessageMillis" to now
+                )
+            ).await()
+        }
+        return DirectMessageDto(
+            id = ref.id,
+            senderId = myUid,
+            receiverId = groupId,
+            body = text,
+            createdAt = created,
+            replyToSender = me?.username.orEmpty()
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    suspend fun getBroadcastChannels(): List<BroadcastChannelDto> {
+        requireUid()
+        val docs = runCatching {
+            db().collection("broadcastChannels").get().await().documents
+                .sortedByDescending { it.getLong("createdAtMillis") ?: 0L }
+        }.getOrDefault(emptyList())
+
+        return docs.map { d ->
+            val rawMsgs = d.get("msgs") as? List<Map<String, Any?>> ?: emptyList()
+            val msgs = rawMsgs.mapIndexed { idx, m ->
+                ChannelMessageDto(
+                    id = m["id"]?.toString() ?: idx.toString(),
+                    text = m["text"]?.toString().orEmpty(),
+                    authorId = m["authorId"]?.toString().orEmpty(),
+                    createdAt = m["createdAt"]?.toString().orEmpty()
+                )
+            }
+            BroadcastChannelDto(
+                id = d.id,
+                name = d.getString("name").orEmpty(),
+                ownerId = d.getString("ownerId").orEmpty(),
+                ownerName = d.getString("ownerName").orEmpty(),
+                messages = msgs
+            )
+        }
+    }
+
+    suspend fun createBroadcastChannel(name: String): BroadcastChannelDto {
+        val myUid = requireUid()
+        val me = sessionManager.currentUser.value
+        val now = System.currentTimeMillis()
+        val created = nowIso(now)
+        val welcome = hashMapOf(
+            "id" to now.toString(),
+            "text" to "Welcome to ${name.trim()}!",
+            "authorId" to myUid,
+            "createdAt" to created
+        )
+        val ref = db().collection("broadcastChannels").document()
+        ref.set(
+            hashMapOf(
+                "name" to name.trim().ifBlank { "Channel" },
+                "ownerId" to myUid,
+                "ownerName" to (me?.username.orEmpty()),
+                "msgs" to listOf(welcome),
+                "createdAt" to created,
+                "createdAtMillis" to now
+            )
+        ).await()
+        return BroadcastChannelDto(
+            id = ref.id,
+            name = name.trim(),
+            ownerId = myUid,
+            ownerName = me?.username.orEmpty(),
+            messages = listOf(ChannelMessageDto(now.toString(), "Welcome to ${name.trim()}!", myUid, created))
+        )
+    }
+
+    suspend fun sendChannelMessage(channelId: String, text: String) {
+        val myUid = requireUid()
+        val now = System.currentTimeMillis()
+        val msgMap = hashMapOf(
+            "id" to now.toString(),
+            "text" to text.trim(),
+            "authorId" to myUid,
+            "createdAt" to nowIso(now)
+        )
+        db().collection("broadcastChannels").document(channelId)
+            .update("msgs", FieldValue.arrayUnion(msgMap))
+            .await()
+    }
+
+    suspend fun getAudioTracks(): List<AudioTrackDto> {
+        val docs = runCatching {
+            db().collection("audioTracks").limit(50).get().await().documents
+        }.getOrDefault(emptyList())
+        return docs.map { d ->
+            AudioTrackDto(
+                id = d.id,
+                title = d.getString("title").orEmpty(),
+                artist = d.getString("artist").orEmpty(),
+                creatorName = d.getString("creatorName").orEmpty(),
+                usesCount = (d.getLong("usesCount") ?: 0L).toInt(),
+                audioUrl = d.getString("audioUrl").orEmpty()
+            )
+        }
+    }
+
+    suspend fun getActiveLiveStreams(): List<LiveStreamDto> {
+        val cutoff = System.currentTimeMillis() - 90_000L
+        val docs = runCatching {
+            db().collection("liveStreams")
+                .whereEqualTo("status", "live")
+                .get()
+                .await()
+                .documents
+                .filter { (it.getLong("lastHeartbeatMs") ?: 0L) >= cutoff }
+        }.getOrDefault(emptyList())
+
+        return docs.map { d ->
+            LiveStreamDto(
+                id = d.id,
+                hostId = d.getString("hostId").orEmpty(),
+                hostName = d.getString("hostName").orEmpty(),
+                hostUsername = d.getString("hostUsername").orEmpty(),
+                hostPhoto = d.getString("hostPhoto").orEmpty(),
+                title = d.getString("title").orEmpty(),
+                audience = d.getString("audience") ?: "everyone",
+                status = d.getString("status") ?: "live",
+                viewersCount = strList(d, "viewers").size.coerceAtLeast(1),
+                heartCount = (d.getLong("heartCount") ?: 0L).toInt(),
+                startedAtMillis = d.getLong("startedAtMillis") ?: 0L
+            )
+        }
+    }
+
+    suspend fun startLiveStream(title: String, audience: String): LiveStreamDto {
+        val myUid = requireUid()
+        val me = sessionManager.currentUser.value
+        val now = System.currentTimeMillis()
+        val ref = db().collection("liveStreams").document()
+        ref.set(
+            hashMapOf(
+                "hostId" to myUid,
+                "hostName" to (me?.fullName.orEmpty()),
+                "hostUsername" to (me?.username.orEmpty()),
+                "hostPhoto" to (me?.avatarUrl.orEmpty()),
+                "title" to title.trim().ifBlank { "Live with @${me?.username.orEmpty()}" },
+                "audience" to audience,
+                "status" to "live",
+                "viewers" to listOf(myUid),
+                "heartCount" to 0,
+                "camActive" to true,
+                "lastHeartbeatMs" to now,
+                "startedAtMillis" to now,
+                "createdAt" to nowIso(now)
+            )
+        ).await()
+        return LiveStreamDto(
+            id = ref.id,
+            hostId = myUid,
+            hostName = me?.fullName.orEmpty(),
+            hostUsername = me?.username.orEmpty(),
+            hostPhoto = me?.avatarUrl.orEmpty(),
+            title = title.trim().ifBlank { "Live" },
+            audience = audience,
+            status = "live",
+            viewersCount = 1,
+            heartCount = 0,
+            startedAtMillis = now
+        )
+    }
+
+    suspend fun endLiveStream(streamId: String) {
+        requireUid()
+        runCatching {
+            db().collection("liveStreams").document(streamId).update(
+                mapOf(
+                    "status" to "ended",
+                    "camActive" to false,
+                    "endedAtMs" to System.currentTimeMillis()
+                )
+            ).await()
+        }
+    }
+
+    suspend fun getLiveComments(streamId: String): List<LiveCommentDto> {
+        val docs = runCatching {
+            db().collection("liveStreams").document(streamId).collection("comments")
+                .get()
+                .await()
+                .documents
+                .sortedBy { it.getLong("createdAtMillis") ?: 0L }
+                .takeLast(40)
+        }.getOrDefault(emptyList())
+        return docs.map { c ->
+            LiveCommentDto(
+                id = c.id,
+                senderId = c.getString("senderId").orEmpty(),
+                senderName = c.getString("senderName").orEmpty(),
+                text = c.getString("text").orEmpty(),
+                createdAt = c.getString("createdAt").orEmpty()
+            )
+        }
+    }
+
+    suspend fun sendLiveComment(streamId: String, text: String) {
+        val myUid = requireUid()
+        val me = sessionManager.currentUser.value
+        val now = System.currentTimeMillis()
+        db().collection("liveStreams").document(streamId).collection("comments").document().set(
+            hashMapOf(
+                "senderId" to myUid,
+                "senderName" to (me?.username.orEmpty()),
+                "text" to text.trim(),
+                "createdAt" to nowIso(now),
+                "createdAtMillis" to now
+            )
+        ).await()
+        runCatching {
+            db().collection("liveStreams").document(streamId)
+                .update("lastHeartbeatMs", now)
+                .await()
+        }
+    }
+
+    suspend fun sendLiveHeart(streamId: String) {
+        val myUid = requireUid()
+        runCatching {
+            db().collection("liveStreams").document(streamId).update(
+                mapOf(
+                    "heartCount" to FieldValue.increment(1),
+                    "viewers" to FieldValue.arrayUnion(myUid),
+                    "lastHeartbeatMs" to System.currentTimeMillis()
+                )
+            ).await()
+        }
+    }
+
+    suspend fun requestVerification(tier: String, note: String) {
+        val myUid = requireUid()
+        val me = sessionManager.currentUser.value
+        val now = System.currentTimeMillis()
+        db().collection("paymentSubmissions").document().set(
+            hashMapOf(
+                "uid" to myUid,
+                "userName" to (me?.fullName.orEmpty()),
+                "userEmail" to (me?.email.orEmpty()),
+                "tierKey" to tier,
+                "planKey" to tier,
+                "referenceNote" to note.trim(),
+                "status" to "pending",
+                "amountRupees" to 0,
+                "createdAt" to nowIso(now),
+                "createdAtMillis" to now
+            )
+        ).await()
+    }
+
+    suspend fun deactivateAccount(reason: String) {
+        val myUid = requireUid()
+        db().collection("users").document(myUid).update(
+            mapOf(
+                "isDeactivated" to true,
+                "deactivatedReason" to reason.trim(),
+                "deactivatedAt" to nowIso()
+            )
+        ).await()
+    }
+
+    suspend fun getInsights(): InsightsSummaryDto {
+        val myUid = requireUid()
+        val uDoc = db().collection("users").document(myUid).get().await()
+        val followers = strList(uDoc, "followers").size
+        val closeFriends = strList(uDoc, "closeFriendsUids").size
+        val postDocs = db().collection("posts").whereEqualTo("authorId", myUid).get().await().documents
+        val reelsCount = postDocs.count { it.getBoolean("isReel") == true }
+        val totalLikes = postDocs.sumOf { strList(it, "likedBy").size }
+        val totalComments = postDocs.sumOf { (it.getLong("commentsCount") ?: 0L).toInt() }
+        val reach = (followers * 3) + (totalLikes * 5) + (postDocs.size * 18)
+        return InsightsSummaryDto(
+            postsCount = postDocs.size,
+            reelsCount = reelsCount,
+            followersCount = followers,
+            totalLikes = totalLikes,
+            totalComments = totalComments,
+            estimatedReach = reach,
+            closeFriendsCount = closeFriends
+        )
+    }
+}

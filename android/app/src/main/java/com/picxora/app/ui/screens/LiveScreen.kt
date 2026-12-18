@@ -23,31 +23,72 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.picxora.app.data.model.LiveCommentDto
+import com.picxora.app.data.model.LiveStreamDto
 import com.picxora.app.data.model.UserDto
 import com.picxora.app.i18n.LocalStrings
 import com.picxora.app.ui.components.PicxoraGradientButton
 import com.picxora.app.ui.components.UserAvatar
 import com.picxora.app.ui.theme.InstaPink
 import com.picxora.app.ui.theme.InstaPurple
-
-private data class LiveChatNote(
-    val id: Int,
-    val username: String,
-    val text: String
-)
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun LiveScreen(
     currentUser: UserDto,
     resolveUrl: (String) -> String,
-    onCloseClick: () -> Unit
+    onCloseClick: () -> Unit,
+    watchingStream: LiveStreamDto? = null,
+    onStartFirestoreLive: suspend (title: String, audience: String) -> LiveStreamDto? = { _, _ -> null },
+    onEndFirestoreLive: suspend (streamId: String) -> Unit = {},
+    onFetchComments: suspend (streamId: String) -> List<LiveCommentDto> = { emptyList() },
+    onSendComment: suspend (streamId: String, text: String) -> Unit = { _, _ -> },
+    onSendHeart: suspend (streamId: String) -> Unit = {}
 ) {
     val strings = LocalStrings.current
+    val scope = rememberCoroutineScope()
     var liveTitle by remember { mutableStateOf("") }
-    var isLiveActive by remember { mutableStateOf(false) }
-    var heartsCount by remember { mutableIntStateOf(0) }
+    var audience by remember { mutableStateOf("everyone") }
+    var activeStream by remember(watchingStream?.id) { mutableStateOf(watchingStream) }
+    var isStarting by remember { mutableStateOf(false) }
+    var endedSummary by remember { mutableStateOf<String?>(null) }
+    var heartsCount by remember(watchingStream?.id) { mutableIntStateOf(watchingStream?.heartCount ?: 0) }
     var chatDraft by remember { mutableStateOf("") }
-    var chatNotes by remember { mutableStateOf<List<LiveChatNote>>(emptyList()) }
+    var comments by remember { mutableStateOf<List<LiveCommentDto>>(emptyList()) }
+
+    val isHost = activeStream == null || activeStream?.hostId == currentUser.id
+
+    LaunchedEffect(activeStream?.id) {
+        val streamId = activeStream?.id ?: return@LaunchedEffect
+        while (true) {
+            runCatching { onFetchComments(streamId) }
+                .onSuccess { comments = it }
+            delay(3000)
+        }
+    }
+
+    DisposableEffect(activeStream?.id) {
+        onDispose {
+            val s = activeStream
+            if (s != null && s.hostId == currentUser.id) {
+                kotlinx.coroutines.MainScope().launch {
+                    runCatching { onEndFirestoreLive(s.id) }
+                }
+            }
+        }
+    }
+
+    if (endedSummary != null) {
+        AlertDialog(
+            onDismissRequest = { onCloseClick() },
+            title = { Text("Live Ended", fontWeight = FontWeight.Bold) },
+            text = { Text(endedSummary.orEmpty()) },
+            confirmButton = {
+                Button(onClick = onCloseClick) { Text(strings.closeBtn) }
+            }
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -58,7 +99,6 @@ fun LiveScreen(
                 )
             )
     ) {
-        // Top live controls
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -73,10 +113,10 @@ fun LiveScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (isLiveActive) Color(0xFFEF4444) else InstaPurple
+                    color = if (activeStream != null) Color(0xFFEF4444) else InstaPurple
                 ) {
                     Text(
-                        text = if (isLiveActive) "LIVE" else strings.createLiveOption.uppercase(),
+                        text = if (activeStream != null) "LIVE" else strings.createLiveOption.uppercase(),
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -84,7 +124,7 @@ fun LiveScreen(
                     )
                 }
 
-                if (isLiveActive) {
+                if (activeStream != null) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = Color.Black.copy(alpha = 0.45f)
@@ -101,7 +141,7 @@ fun LiveScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "1",
+                                text = (activeStream?.viewersCount ?: 1).toString(),
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -118,16 +158,12 @@ fun LiveScreen(
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.4f))
             ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = strings.closeBtn,
-                    tint = Color.White
-                )
+                Icon(imageVector = Icons.Default.Close, contentDescription = strings.closeBtn, tint = Color.White)
             }
         }
 
-        if (!isLiveActive) {
-            // Setup card
+        val current = activeStream
+        if (current == null) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -141,7 +177,7 @@ fun LiveScreen(
                         .fillMaxWidth()
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -158,11 +194,7 @@ fun LiveScreen(
                         )
                     }
 
-                    Text(
-                        text = strings.createLiveOption,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(strings.createLiveOption, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
                     OutlinedTextField(
                         value = liveTitle,
@@ -172,6 +204,16 @@ fun LiveScreen(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("everyone" to "Everyone", "close_friends" to "Close Friends", "practice" to "Practice").forEach { (k, lbl) ->
+                            FilterChip(
+                                selected = audience == k,
+                                onClick = { audience = k },
+                                label = { Text(lbl) }
+                            )
+                        }
+                    }
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -189,13 +231,29 @@ fun LiveScreen(
 
                     PicxoraGradientButton(
                         text = strings.startLiveBtn,
-                        onClick = { isLiveActive = true },
+                        isLoading = isStarting,
+                        onClick = {
+                            scope.launch {
+                                isStarting = true
+                                val created = runCatching { onStartFirestoreLive(liveTitle, audience) }.getOrNull()
+                                activeStream = created ?: LiveStreamDto(
+                                    id = "local_${System.currentTimeMillis()}",
+                                    hostId = currentUser.id,
+                                    hostName = currentUser.fullName,
+                                    hostUsername = currentUser.username,
+                                    hostPhoto = currentUser.avatarUrl,
+                                    title = liveTitle.ifBlank { "Live" },
+                                    audience = audience,
+                                    startedAtMillis = System.currentTimeMillis()
+                                )
+                                isStarting = false
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
         } else {
-            // Active Live Preview Stage
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -204,30 +262,29 @@ fun LiveScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 UserAvatar(
-                    imageUrl = resolveUrl(currentUser.avatarUrl),
-                    fallbackName = currentUser.fullName,
+                    imageUrl = resolveUrl(current.hostPhoto),
+                    fallbackName = current.hostName.ifBlank { current.hostUsername },
                     size = 96.dp,
                     showRing = true
                 )
                 Text(
-                    text = "@${currentUser.username}",
+                    text = "@${current.hostUsername.ifBlank { currentUser.username }}",
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                if (liveTitle.isNotBlank()) {
+                if (current.title.isNotBlank()) {
                     Text(
-                        text = liveTitle,
+                        text = current.title,
                         color = Color.White.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center
                     )
                 }
                 Text(
-                    text = strings.liveModeNotice,
-                    color = Color.White.copy(alpha = 0.65f),
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.Center
+                    text = "❤️ $heartsCount",
+                    color = InstaPink,
+                    fontWeight = FontWeight.Bold
                 )
             }
 
@@ -240,20 +297,20 @@ fun LiveScreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (chatNotes.isNotEmpty()) {
+                if (comments.isNotEmpty()) {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 150.dp),
+                            .heightIn(max = 160.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(chatNotes, key = { it.id }) { item ->
+                        items(comments, key = { it.id }) { item ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = Color.Black.copy(alpha = 0.45f)
                             ) {
                                 Text(
-                                    text = "@${item.username}: ${item.text}",
+                                    text = "@${item.senderName}: ${item.text}",
                                     color = Color.White,
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -288,12 +345,18 @@ fun LiveScreen(
                         onClick = {
                             val trimmed = chatDraft.trim()
                             if (trimmed.isNotEmpty()) {
-                                chatNotes = chatNotes + LiveChatNote(
-                                    id = chatNotes.size + 1,
-                                    username = currentUser.username,
-                                    text = trimmed
-                                )
                                 chatDraft = ""
+                                scope.launch {
+                                    if (!current.id.startsWith("local_")) {
+                                        runCatching { onSendComment(current.id, trimmed) }
+                                    }
+                                    comments = comments + LiveCommentDto(
+                                        id = System.currentTimeMillis().toString(),
+                                        senderId = currentUser.id,
+                                        senderName = currentUser.username,
+                                        text = trimmed
+                                    )
+                                }
                             }
                         },
                         modifier = Modifier
@@ -301,36 +364,42 @@ fun LiveScreen(
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.14f))
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = strings.postBtn,
-                            tint = Color.White
-                        )
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = strings.postBtn, tint = Color.White)
                     }
                     IconButton(
-                        onClick = { heartsCount += 1 },
+                        onClick = {
+                            heartsCount += 1
+                            if (!current.id.startsWith("local_")) {
+                                scope.launch { runCatching { onSendHeart(current.id) } }
+                            }
+                        },
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(InstaPink.copy(alpha = 0.24f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Favorite,
-                            contentDescription = heartsCount.toString(),
-                            tint = InstaPink
-                        )
+                        Icon(Icons.Filled.Favorite, contentDescription = heartsCount.toString(), tint = InstaPink)
                     }
                 }
 
-                OutlinedButton(
-                    onClick = onCloseClick,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                ) {
-                    Text(strings.endLiveBtn, fontWeight = FontWeight.Bold)
+                if (isHost) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                if (!current.id.startsWith("local_")) {
+                                    runCatching { onEndFirestoreLive(current.id) }
+                                }
+                                endedSummary = "Stream: ${current.title}\nComments: ${comments.size}\nHearts: $heartsCount"
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text(strings.endLiveBtn, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

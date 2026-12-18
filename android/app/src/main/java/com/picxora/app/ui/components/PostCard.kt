@@ -1,33 +1,55 @@
 package com.picxora.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.picxora.app.data.local.ImageCompressor
 import com.picxora.app.data.model.PostDto
@@ -36,6 +58,7 @@ import com.picxora.app.i18n.formatRelativeTime
 import com.picxora.app.ui.theme.InstaPink
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PostCard(
     post: PostDto,
@@ -45,16 +68,257 @@ fun PostCard(
     onLikeToggle: (PostDto) -> Unit,
     onBookmarkToggle: (PostDto) -> Unit,
     onCommentClick: (PostDto) -> Unit,
-    onDeleteClick: ((PostDto) -> Unit)? = null
+    onDeleteClick: ((PostDto) -> Unit)? = null,
+    onShareClick: ((PostDto) -> Unit)? = null,
+    onHashtagClick: ((String) -> Unit)? = null,
+    onEditPostClick: ((PostDto, String, String) -> Unit)? = null,
+    onPinPostClick: ((PostDto) -> Unit)? = null,
+    onArchivePostClick: ((PostDto) -> Unit)? = null,
+    onToggleHideCountsClick: ((PostDto) -> Unit)? = null,
+    onSaveToCollectionClick: ((PostDto, String) -> Unit)? = null,
+    onReportPostClick: ((PostDto, String) -> Unit)? = null
 ) {
     val strings = LocalStrings.current
+    val isOwner = currentUserId == post.author.id
     var showHeartOverlay by remember { mutableStateOf(false) }
+    var showOptionsSheet by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var showCollectionDialog by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(showHeartOverlay) {
         if (showHeartOverlay) {
             delay(650)
             showHeartOverlay = false
         }
+    }
+
+    if (showOptionsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showOptionsSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Post Options",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+                if (onSaveToCollectionClick != null) {
+                    PostOptionItem(Icons.Outlined.FolderSpecial, "Save to Collection") {
+                        showOptionsSheet = false
+                        showCollectionDialog = true
+                    }
+                }
+                if (onShareClick != null) {
+                    PostOptionItem(Icons.AutoMirrored.Outlined.Send, "Share to Chat") {
+                        showOptionsSheet = false
+                        onShareClick(post)
+                    }
+                }
+                PostOptionItem(Icons.Outlined.QrCode2, "Post QR / Link Card") {
+                    showOptionsSheet = false
+                    showQrDialog = true
+                }
+
+                if (isOwner) {
+                    if (onEditPostClick != null) {
+                        PostOptionItem(Icons.Outlined.Edit, "Edit Caption & Location") {
+                            showOptionsSheet = false
+                            showEditDialog = true
+                        }
+                    }
+                    if (onPinPostClick != null) {
+                        PostOptionItem(
+                            Icons.Default.PushPin,
+                            if (post.isPinned) "Unpin from Profile" else "Pin to Profile"
+                        ) {
+                            showOptionsSheet = false
+                            onPinPostClick(post)
+                        }
+                    }
+                    if (onArchivePostClick != null) {
+                        PostOptionItem(Icons.Outlined.Archive, "Move to Archive") {
+                            showOptionsSheet = false
+                            onArchivePostClick(post)
+                        }
+                    }
+                    if (onToggleHideCountsClick != null) {
+                        PostOptionItem(
+                            Icons.Outlined.VisibilityOff,
+                            if (post.hideLikeCount) "Show Like & Share Counts" else "Hide Like & Share Counts"
+                        ) {
+                            showOptionsSheet = false
+                            onToggleHideCountsClick(post)
+                        }
+                    }
+                    if (onDeleteClick != null) {
+                        PostOptionItem(
+                            Icons.Default.DeleteOutline,
+                            strings.deletePost,
+                            tint = MaterialTheme.colorScheme.error
+                        ) {
+                            showOptionsSheet = false
+                            onDeleteClick(post)
+                        }
+                    }
+                } else if (onReportPostClick != null) {
+                    PostOptionItem(
+                        Icons.Outlined.Flag,
+                        "Report Post",
+                        tint = MaterialTheme.colorScheme.error
+                    ) {
+                        showOptionsSheet = false
+                        showReportDialog = true
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditDialog && onEditPostClick != null) {
+        var newCaption by remember(post.id) { mutableStateOf(post.caption) }
+        var newLocation by remember(post.id) { mutableStateOf(post.location) }
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            title = { Text("Edit Post", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newCaption,
+                        onValueChange = { newCaption = it },
+                        label = { Text(strings.captionHint) },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newLocation,
+                        onValueChange = { newLocation = it },
+                        label = { Text(strings.locationHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onEditPostClick(post, newCaption, newLocation)
+                    showEditDialog = false
+                }) { Text(strings.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    if (showCollectionDialog && onSaveToCollectionClick != null) {
+        var customCol by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCollectionDialog = false },
+            title = { Text("Save to Collection", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Favorites", "Travel", "Ideas").forEach { preset ->
+                            FilterChip(
+                                selected = customCol == preset,
+                                onClick = { customCol = preset },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = customCol,
+                        onValueChange = { customCol = it },
+                        label = { Text("Collection Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onSaveToCollectionClick(post, customCol.ifBlank { "All" })
+                    showCollectionDialog = false
+                }) { Text(strings.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCollectionDialog = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    if (showReportDialog && onReportPostClick != null) {
+        var reason by remember { mutableStateOf("Spam or misleading") }
+        AlertDialog(
+            onDismissRequest = { showReportDialog = false },
+            title = { Text("Report Post", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = { Text("Reason") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        onReportPostClick(post, reason)
+                        showReportDialog = false
+                    }
+                ) { Text("Report") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReportDialog = false }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    if (showQrDialog) {
+        AlertDialog(
+            onDismissRequest = { showQrDialog = false },
+            title = { Text("Picxora Post Card", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.size(140.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.QrCode2,
+                                contentDescription = null,
+                                modifier = Modifier.size(92.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Text("@${post.author.username} · picxora://post/${post.id.take(8)}", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQrDialog = false }) { Text(strings.closeBtn) }
+            }
+        )
     }
 
     Column(
@@ -83,12 +347,48 @@ fun PostCard(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text(
-                        text = post.author.username,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (post.location.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = post.author.username,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        VerifiedBadge(
+                            isVerified = post.author.isVerified,
+                            verifiedTier = post.author.verifiedTier,
+                            size = 14.dp
+                        )
+                        if (post.isPinned) {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = "Pinned",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                    if (post.musicTitle.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "${post.musicTitle} · ${post.musicArtist}".trim(' ', '·'),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    } else if (post.location.isNotBlank()) {
                         Text(
                             text = post.location,
                             style = MaterialTheme.typography.labelSmall,
@@ -98,18 +398,21 @@ fun PostCard(
                 }
             }
 
-            if (currentUserId == post.author.id && onDeleteClick != null) {
-                IconButton(onClick = { onDeleteClick(post) }) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = strings.deletePost,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            IconButton(onClick = { showOptionsSheet = true }) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "Options",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        // Photo with Double-Tap Heart Animation
+        // Photo or Multi-Image Carousel with Double-Tap Heart Animation
+        val slides = remember(post.id, post.mediaList, post.imageUrl) {
+            if (post.mediaList.isNotEmpty()) post.mediaList else listOf(post.imageUrl)
+        }
+        val pagerState = rememberPagerState(pageCount = { slides.size })
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -126,14 +429,44 @@ fun PostCard(
                 },
             contentAlignment = Alignment.Center
         ) {
-            AsyncImage(
-                model = ImageCompressor.toCoilModel(resolveUrl(post.imageUrl)),
-                contentDescription = post.caption,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            if (slides.size == 1) {
+                AsyncImage(
+                    model = ImageCompressor.toCoilModel(resolveUrl(slides.first())),
+                    contentDescription = post.caption,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    AsyncImage(
+                        model = ImageCompressor.toCoilModel(resolveUrl(slides[page])),
+                        contentDescription = post.caption,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
-            androidx.compose.animation.AnimatedVisibility(
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.Black.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = "${pagerState.currentPage + 1}/${slides.size}",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
                 visible = showHeartOverlay,
                 enter = scaleIn(
                     animationSpec = spring(
@@ -149,6 +482,31 @@ fun PostCard(
                     tint = Color.White.copy(alpha = 0.92f),
                     modifier = Modifier.size(92.dp)
                 )
+            }
+        }
+
+        if (slides.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                repeat(slides.size) { i ->
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 2.5.dp)
+                            .size(if (i == pagerState.currentPage) 7.dp else 5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (i == pagerState.currentPage) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                }
+                            )
+                    )
+                }
             }
         }
 
@@ -172,6 +530,14 @@ fun PostCard(
                     contentDescription = strings.commentsTitle
                 )
             }
+            if (onShareClick != null) {
+                IconButton(onClick = { onShareClick(post) }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Send,
+                        contentDescription = "Share"
+                    )
+                }
+            }
             Spacer(modifier = Modifier.weight(1f))
             IconButton(onClick = { onBookmarkToggle(post) }) {
                 Icon(
@@ -181,26 +547,58 @@ fun PostCard(
             }
         }
 
-        // Likes, Caption, Comments link & Timestamp
+        // Likes, Linkified Caption (#hashtag & @mention), Comments link & Timestamp
         Column(modifier = Modifier.padding(horizontal = 14.dp)) {
-            Text(
-                text = strings.likesCount(post.likesCount),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
+            if (!post.hideLikeCount) {
+                Text(
+                    text = strings.likesCount(post.likesCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            } else if (post.likesCount > 0) {
+                Text(
+                    text = "Liked by others",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             if (post.caption.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                            append(post.author.username)
-                            append(" ")
+                val linkColor = MaterialTheme.colorScheme.primary
+                val tagRegex = Regex("(#\\w+|@[a-zA-Z0-9_.]+)")
+                val annotated = buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                        append(post.author.username)
+                        append(" ")
+                    }
+                    var lastIndex = 0
+                    for (match in tagRegex.findAll(post.caption)) {
+                        if (match.range.first > lastIndex) {
+                            append(post.caption.substring(lastIndex, match.range.first))
                         }
-                        append(post.caption)
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                        val token = match.value
+                        withLink(
+                            LinkAnnotation.Clickable(tag = token) {
+                                if (token.startsWith("@")) {
+                                    onAuthorClick(token.removePrefix("@"))
+                                } else {
+                                    onHashtagClick?.invoke(token)
+                                }
+                            }
+                        ) {
+                            withStyle(SpanStyle(color = linkColor, fontWeight = FontWeight.Medium)) {
+                                append(token)
+                            }
+                        }
+                        lastIndex = match.range.last + 1
+                    }
+                    if (lastIndex < post.caption.length) {
+                        append(post.caption.substring(lastIndex))
+                    }
+                }
+                Text(text = annotated, style = MaterialTheme.typography.bodyMedium)
             }
 
             if (post.commentsCount > 0) {
@@ -226,5 +624,26 @@ fun PostCard(
 
         Spacer(modifier = Modifier.height(8.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+    }
+}
+
+@Composable
+private fun PostOptionItem(
+    icon: ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(text = label, color = tint, fontWeight = FontWeight.Medium)
     }
 }
