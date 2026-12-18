@@ -137,7 +137,14 @@ fun PicxoraMainShell(
             isUploading = feedState.isUploadingStory,
             onDismiss = { pendingStoryUri = null },
             onShare = { cap, aud, music, mention, sticker ->
-                feedViewModel.uploadRichStory(uri, cap, aud, music, mention, sticker) {
+                feedViewModel.uploadRichStory(
+                    uri = uri,
+                    caption = cap,
+                    audience = aud,
+                    musicTitle = music,
+                    mention = mention,
+                    sticker = sticker
+                ) {
                     pendingStoryUri = null
                 }
             }
@@ -321,7 +328,17 @@ fun PicxoraMainShell(
                     onOpenStoryViewers = feedViewModel::loadStoryViewers,
                     onReplyStoryDm = { partnerId, msg -> chatViewModel.sendMessage(partnerId, msg) },
                     onAddToHighlight = feedViewModel::createHighlightFromStory,
-                    onUploadRichStory = feedViewModel::uploadRichStory,
+                    onUploadRichStory = { u, c, a, m, me, s, d ->
+                        feedViewModel.uploadRichStory(
+                            uri = u,
+                            caption = c,
+                            audience = a,
+                            musicTitle = m,
+                            mention = me,
+                            sticker = s,
+                            onDone = d
+                        )
+                    },
                     onWatchLiveStream = { stream ->
                         watchingLiveStream = stream
                         navController.navigate(Routes.LIVE)

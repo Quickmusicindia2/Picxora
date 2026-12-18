@@ -466,7 +466,7 @@ fun PostCard(
                 }
             }
 
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = showHeartOverlay,
                 enter = scaleIn(
                     animationSpec = spring(
